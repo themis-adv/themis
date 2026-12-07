@@ -1,0 +1,29 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-navy: #0B1F3A;
+  --color-navy-700: #13294B;
+  --color-navy-600: #1C355E;
+  --color-action: #2563EB;
+  --color-action-hover: #1D4ED8;
+  --color-canvas: #F8FAFC;
+  --color-critical: #DC2626;
+  --color-urgent: #EA580C;
+  --color-attention: #D97706;
+}
+
+:root { color-scheme: light; }
+.dark { color-scheme: dark; }
+html, body { background: var(--color-canvas); color: #0F172A; }
+.dark body { background: #0A1424; color: #E2E8F0; }
+
+/* Foco visível (WCAG 2.2 — 2.4.7 / 2.4.11) */
+:focus-visible { outline: 2px solid var(--color-action); outline-offset: 2px; border-radius: 4px; }
+
+.density-compact td, .density-compact th { padding-top: .375rem; padding-bottom: .375rem; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

@@ -1,0 +1,30 @@
+{
+  "name": "@themis/web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "lint": "next lint",
+    "test": "echo \"(testes E2E de interface: pnpm --filter @themis/web e2e)\"",
+    "e2e": "node e2e/smoke.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.88.0",
+    "next": "^15.5.29",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "postcss": "^8.5.34",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3"
+  }
+}

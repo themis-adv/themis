@@ -1,4 +1,4 @@
-import { maskChanges } from '../../src/common/audit.service';
+import { auditHash, canonicalJson, maskChanges, toJsonValue } from '../../src/common/audit.service';
 import { can, sanitizePermissions, DEFAULT_ROLES } from '../../src/common/permissions';
 import { parseCsv } from '../../src/contacts/contacts.service';
 import { decryptSecret, encryptSecret } from '../../src/common/crypto';
@@ -14,6 +14,14 @@ describe('Utilitários', () => {
 
   it('auditoria mascara dados sensíveis', () => {
     expect(maskChanges({ name: 'A', password: 'x', nested: { document: '123', ok: 1 } })).toEqual({ name: 'A', password: '***', nested: { document: '***', ok: 1 } });
+  });
+
+  it('hash da auditoria independe da ordem das chaves e do tipo Date (como o jsonb devolve)', () => {
+    const written = toJsonValue({ z: 1, a: { y: new Date('2026-01-02T03:04:05Z'), b: [2, { d: 1, c: 0 }] }, u: undefined });
+    const fromDb = JSON.parse('{"a":{"b":[2,{"c":0,"d":1}],"y":"2026-01-02T03:04:05.000Z"},"z":1}');
+    const e = { orgId: 'o', actorId: null, action: 'x', entityType: 't', createdAt: '2026-01-01T00:00:00.000Z' };
+    expect(canonicalJson(written)).toBe(canonicalJson(fromDb));
+    expect(auditHash('0', { ...e, changes: written })).toBe(auditHash('0', { ...e, changes: fromDb }));
   });
 
   it('CSV com ; aspas e quebras de linha', () => {

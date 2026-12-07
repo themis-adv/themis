@@ -28,9 +28,23 @@ export interface AuditEntry {
   ip?: string | null;
 }
 
+/** Normaliza como o jsonb armazena (datas viram texto, undefined some). */
+export function toJsonValue<T>(v: T): T {
+  return JSON.parse(JSON.stringify(v ?? {}, (_k, val) => (typeof val === 'bigint' ? val.toString() : val)));
+}
+
+/** JSON canônico: chaves ordenadas em todos os níveis (o jsonb do PostgreSQL reordena as chaves). */
+export function canonicalJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonicalJson).join(',')}]`;
+  if (v && typeof v === 'object') {
+    return `{${Object.keys(v as object).sort().map((k) => `${JSON.stringify(k)}:${canonicalJson((v as Record<string, unknown>)[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(v ?? null);
+}
+
 export function auditHash(prevHash: string, e: AuditEntry & { createdAt: string }) {
   return createHash('sha256')
-    .update(JSON.stringify([prevHash, e.orgId, e.actorId, e.action, e.entityType, e.entityId ?? null, e.changes ?? {}, e.createdAt]))
+    .update(canonicalJson([prevHash, e.orgId, e.actorId, e.action, e.entityType, e.entityId ?? null, e.changes ?? {}, e.createdAt]))
     .digest('hex');
 }
 
@@ -50,7 +64,7 @@ export class AuditService {
     });
     const prevHash = last?.hash ?? '0'.repeat(64);
     const createdAt = new Date();
-    const changes = maskChanges(e.changes ?? {}) as object;
+    const changes = toJsonValue(maskChanges(e.changes ?? {})) as object;
     const hash = auditHash(prevHash, { ...e, changes, createdAt: createdAt.toISOString() });
     await tx.auditLog.create({
       data: {

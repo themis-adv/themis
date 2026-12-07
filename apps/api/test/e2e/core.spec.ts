@@ -105,6 +105,7 @@ describe('Núcleo: contatos, CRM, casos e processos', () => {
     expect(l.history.filter((h: any) => h.action === 'lead.stage_changed').length).toBeGreaterThanOrEqual(2);
     const rep = (await ag.get('/crm/report').expect(200)).body;
     expect(rep.bySource[0]).toMatchObject({ source: 'indicacao', total: 1, contratado: 1 });
+    expect((await ag.get('/audit/verify').expect(200)).body).toMatchObject({ ok: true }); // cadeia íntegra após o fluxo
   });
 
   it('casos: número interno, máquina de estados com motivo, judicialização e reabertura', async () => {
@@ -126,6 +127,7 @@ describe('Núcleo: contatos, CRM, casos e processos', () => {
     await ag.post(`/cases/${c1.id}/status`).send({ status: 'em_andamento', reason: 'Novo fato' }).expect(200);
     const kb = (await ag.get('/cases/kanban').expect(200)).body;
     expect(kb.find((c: any) => c.status === 'em_andamento').cards).toHaveLength(1);
+    expect((await ag.get('/audit/verify').expect(200)).body).toMatchObject({ ok: true }); // cadeia íntegra após o fluxo
   });
 
   it('processos: CNJ validado, exceção sem CNJ, duplicidade, partes com histórico, vínculos sem ciclo, encerramento', async () => {
@@ -155,6 +157,7 @@ describe('Núcleo: contatos, CRM, casos e processos', () => {
     expect(closed.note).toMatch(/não equivale ao arquivamento judicial/);
     await ag.post(`/processes/${p1.id}/reopen`).send({ reason: 'Descumprimento do acordo' }).expect(200);
     expect((await ag.get('/processes/oab-search').expect(200)).body.supported).toBe(false);
+    expect((await ag.get('/audit/verify').expect(200)).body).toMatchObject({ ok: true }); // cadeia íntegra após o fluxo
   });
 
   it('sigilo: privado, equipe e segredo de justiça afetam ficha, lista, busca e dashboard', async () => {
@@ -231,6 +234,7 @@ describe('Núcleo: contatos, CRM, casos e processos', () => {
     } finally {
       svc.datajud = original;
     }
+    expect((await ag.get('/audit/verify').expect(200)).body).toMatchObject({ ok: true }); // cadeia íntegra após o fluxo
   });
 
   it('busca global e vistas salvas por usuário', async () => {
