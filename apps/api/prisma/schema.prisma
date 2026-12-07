@@ -1,0 +1,505 @@
+// THEMIS — esquema de dados (fase 1: fundação + núcleo)
+// Toda tabela de negócio tem organizationId e política RLS (ver scripts/rls.sql).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_OWNER_URL")
+}
+
+// ---------- Identidade (globais, sem tenant) ----------
+
+model User {
+  id              String    @id @default(uuid()) @db.Uuid
+  email           String    @unique // normalizado (minúsculas, sem espaços)
+  name            String
+  passwordHash    String
+  emailVerifiedAt DateTime?
+  mfaSecretEnc    String? // segredo TOTP criptografado
+  mfaEnabledAt    DateTime?
+  mfaLastStep     BigInt? // impede reutilização do mesmo código TOTP
+  locale          String    @default("pt-BR")
+  timezone        String    @default("America/Sao_Paulo")
+  dateFormat      String    @default("dd/MM/yyyy")
+  tableDensity    String    @default("comfortable")
+  theme           String    @default("light")
+  notifyPrefs     Json      @default("{}")
+  failedLogins    Int       @default(0)
+  lockedUntil     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  memberships Membership[]
+  sessions    Session[]
+  tokens      UserToken[]
+}
+
+model Session {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @db.Uuid
+  tokenHash        String    @unique
+  activeOrgId      String?   @db.Uuid
+  mfaPending       Boolean   @default(false)
+  userAgent        String?
+  ip               String?
+  createdAt        DateTime  @default(now())
+  lastSeenAt       DateTime  @default(now())
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+enum TokenPurpose {
+  EMAIL_VERIFY
+  PASSWORD_RESET
+}
+
+model UserToken {
+  id        String       @id @default(uuid()) @db.Uuid
+  userId    String       @db.Uuid
+  purpose   TokenPurpose
+  tokenHash String       @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  data      Json?
+  createdAt DateTime     @default(now())
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ---------- Tenant ----------
+
+model Organization {
+  id                String   @id @default(uuid()) @db.Uuid
+  name              String
+  legalName         String?
+  cnpj              String?
+  oabSociety        String?
+  address           Json     @default("{}")
+  contacts          Json     @default("{}")
+  logoUrl           String?
+  documentFooter    String?
+  defaultSignature  String?
+  plan              String   @default("trial")
+  limits            Json     @default("{}")
+  onboarding        Json     @default("{}") // progresso do assistente
+  onboardingDoneAt  DateTime?
+  urgencyRules      Json     @default("{}")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  memberships Membership[]
+}
+
+// Versões dos dados institucionais que afetam documentos/faturas (01.06)
+model OrganizationVersion {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  data           Json
+  createdById    String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId])
+}
+
+model Role {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  key            String // admin, advogado, auxiliar, gestor, financeiro (ou personalizado)
+  name           String
+  system         Boolean  @default(false)
+  permissions    Json // { modulo: ["view","create",...] }
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  memberships Membership[]
+  invites     Invite[]
+
+  @@unique([organizationId, key])
+}
+
+enum MembershipStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+model Membership {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @db.Uuid
+  userId         String           @db.Uuid
+  roleId         String           @db.Uuid
+  status         MembershipStatus @default(ACTIVE)
+  oab            String?
+  createdAt      DateTime         @default(now())
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           Role             @relation(fields: [roleId], references: [id])
+
+  @@unique([organizationId, userId])
+}
+
+model Invite {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  email          String
+  roleId         String    @db.Uuid
+  teamId         String?   @db.Uuid
+  tokenHash      String    @unique
+  invitedById    String    @db.Uuid
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  role           Role      @relation(fields: [roleId], references: [id])
+
+  @@index([organizationId])
+}
+
+model Team {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  name           String
+  leaderId       String?      @db.Uuid
+  substituteId   String?      @db.Uuid
+  createdAt      DateTime     @default(now())
+  members        TeamMember[]
+
+  @@unique([organizationId, name])
+}
+
+model TeamMember {
+  id             String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  teamId         String @db.Uuid
+  userId         String @db.Uuid
+  team           Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, userId])
+}
+
+// Log encadeado por hash (resistente a adulteração) — 03.05
+model AuditLog {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String?  @db.Uuid
+  seq            BigInt   @default(autoincrement())
+  actorId        String?  @db.Uuid
+  action         String
+  entityType     String
+  entityId       String?
+  changes        Json     @default("{}")
+  ip             String?
+  prevHash       String
+  hash           String
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, entityType, entityId])
+  @@index([organizationId, createdAt])
+}
+
+model Notification {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  userId         String    @db.Uuid
+  kind           String
+  title          String
+  body           String?
+  link           String?
+  sourceType     String?
+  sourceId       String?
+  dedupKey       String?
+  readAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@unique([organizationId, userId, dedupKey])
+  @@index([organizationId, userId, readAt])
+}
+
+model SavedView {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  userId         String   @db.Uuid
+  entity         String
+  name           String
+  filters        Json
+  shared         Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, entity])
+}
+
+model Tag {
+  id             String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  name           String
+  color          String @default("#2563EB")
+
+  @@unique([organizationId, name])
+}
+
+// ---------- Clientes e contatos ----------
+
+enum PersonKind {
+  PF
+  PJ
+}
+
+model Contact {
+  id             String     @id @default(uuid()) @db.Uuid
+  organizationId String     @db.Uuid
+  kind           PersonKind
+  name           String
+  document       String? // CPF/CNPJ só dígitos
+  email          String?
+  phone          String?
+  birthDate      DateTime?  @db.Date
+  address        Json       @default("{}")
+  representative String?
+  notes          String?
+  isClient       Boolean    @default(false)
+  birthdayReminder Boolean  @default(false)
+  consentNotes   String?
+  mergedIntoId   String?    @db.Uuid
+  createdById    String     @db.Uuid
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  @@unique([organizationId, document])
+  @@index([organizationId, name])
+  @@index([organizationId, email])
+}
+
+// ---------- CRM ----------
+
+model Lead {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  contactId      String?   @db.Uuid
+  name           String
+  email          String?
+  phone          String?
+  source         String // indicacao, organico, espontaneo, outro
+  sourceDetail   String?
+  area           String?
+  story          String?
+  ownerId        String?   @db.Uuid
+  nextAction     String?
+  nextActionAt   DateTime?
+  stage          String    @default("novo") // novo, triagem, consulta, proposta, contratado, perdido
+  lostReason     String?
+  caseId         String?   @db.Uuid
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  stageChangedAt DateTime  @default(now())
+
+  @@index([organizationId, stage])
+}
+
+model Attendance {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  contactId      String?   @db.Uuid
+  leadId         String?   @db.Uuid
+  professionalId String    @db.Uuid
+  scheduledAt    DateTime
+  modality       String // presencial, video, telefone
+  paid           Boolean   @default(false)
+  amountCents    Int?
+  summary        String?
+  guidance       String?
+  nextSteps      String?
+  confidentialNotes String?
+  status         String    @default("agendado") // agendado, realizado, cancelado
+  caseId         String?   @db.Uuid
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId, scheduledAt])
+}
+
+model Proposal {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  leadId         String?  @db.Uuid
+  contactId      String?  @db.Uuid
+  version        Int      @default(1)
+  scope          String
+  exclusions     String?
+  amountCents    Int
+  installments   Int      @default(1)
+  validUntil     DateTime @db.Date
+  status         String   @default("rascunho") // rascunho, enviada, aceita, recusada, expirada
+  createdById    String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId])
+}
+
+// ---------- Casos e processos ----------
+
+enum Visibility {
+  PUBLIC // público interno
+  PRIVATE // somente membros autorizados
+  TEAM // equipe
+}
+
+model Case {
+  id             String     @id @default(uuid()) @db.Uuid
+  organizationId String     @db.Uuid
+  number         Int // número interno sequencial por escritório
+  title          String
+  clientId       String     @db.Uuid
+  area           String?
+  objective      String?
+  description    String?
+  responsibleId  String     @db.Uuid
+  status         String     @default("aberto") // aberto, em_andamento, suspenso, concluido, arquivado
+  statusReason   String?
+  visibility     Visibility @default(PUBLIC)
+  teamId         String?    @db.Uuid
+  tags           String[]   @default([])
+  originAttendanceId String? @db.Uuid
+  originLeadId   String?    @db.Uuid
+  closedSummary  String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  processes LegalProcess[]
+
+  @@unique([organizationId, number])
+  @@index([organizationId, status])
+}
+
+model LegalProcess {
+  id             String     @id @default(uuid()) @db.Uuid
+  organizationId String     @db.Uuid
+  caseId         String?    @db.Uuid
+  cnj            String? // 20 dígitos
+  nonCnjNumber   String? // exceção explícita para processos sem padrão CNJ
+  court          String? // tribunal (sigla)
+  organ          String? // órgão julgador
+  className      String?
+  subject        String?
+  phase          String?
+  area           String?
+  claimValueCents BigInt?
+  secret         Boolean    @default(false)
+  visibility     Visibility @default(PUBLIC)
+  teamId         String?    @db.Uuid
+  responsibleId  String     @db.Uuid
+  priority       String     @default("normal")
+  tags           String[]   @default([])
+  status         String     @default("ativo") // ativo, encerrado, arquivado
+  isPrimary      Boolean    @default(true)
+  monitoring     String     @default("nao_monitorado") // pendente, ativo, falha, pausado, nao_suportado, nao_monitorado
+  monitoringReason String?
+  lastSyncAt     DateTime?
+  lastSyncOkAt   DateTime?
+  outcome        Json? // resultado do encerramento
+  closedAt       DateTime?
+  source         String     @default("manual") // manual, datajud
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  case      Case?           @relation(fields: [caseId], references: [id])
+  parties   ProcessParty[]
+  movements ProcessMovement[]
+
+  @@unique([organizationId, cnj])
+  @@index([organizationId, status])
+}
+
+model ProcessParty {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  processId      String       @db.Uuid
+  contactId      String       @db.Uuid
+  role           String // cliente, parte_contraria, testemunha, perito, representante, correspondente, advogado
+  pole           String? // ativo, passivo, terceiro
+  isClient       Boolean      @default(false)
+  startedAt      DateTime     @default(now())
+  endedAt        DateTime? // mudança de representação preserva histórico
+  process        LegalProcess @relation(fields: [processId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, contactId])
+}
+
+// Papel de contato em caso (contatos com múltiplos papéis — 04.02)
+model CaseParty {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  caseId         String   @db.Uuid
+  contactId      String   @db.Uuid
+  role           String
+  createdAt      DateTime @default(now())
+
+  @@unique([caseId, contactId, role])
+}
+
+model ProcessLink {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  fromId         String   @db.Uuid // principal
+  toId           String   @db.Uuid // dependente
+  kind           String // recurso, incidente, apenso, dependente, conexo
+  createdAt      DateTime @default(now())
+
+  @@unique([fromId, toId])
+}
+
+model ProcessMovement {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  processId      String       @db.Uuid
+  occurredAt     DateTime
+  code           Int?
+  description    String
+  source         String // manual, datajud
+  sourceId       String?
+  dedupHash      String
+  raw            Json?
+  collectedAt    DateTime     @default(now())
+  process        LegalProcess @relation(fields: [processId], references: [id], onDelete: Cascade)
+
+  @@unique([processId, dedupHash])
+}
+
+// Acesso explícito a registros privados (03.03)
+model AccessGrant {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  entityType     String // case, process
+  entityId       String   @db.Uuid
+  userId         String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  @@unique([entityType, entityId, userId])
+}
+
+// ---------- Integrações ----------
+
+model ConnectorRun {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  connector      String // datajud
+  processId      String?   @db.Uuid
+  status         String // ok, erro
+  imported       Int       @default(0)
+  error          String?
+  startedAt      DateTime  @default(now())
+  finishedAt     DateTime?
+
+  @@index([organizationId, connector, startedAt])
+}
+
+model Counter {
+  organizationId String @db.Uuid
+  key            String
+  value          Int    @default(0)
+
+  @@id([organizationId, key])
+}

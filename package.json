@@ -1,0 +1,14 @@
+{
+  "name": "themis",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "dev": "pnpm -r --parallel run dev",
+    "build": "pnpm -r run build",
+    "test": "pnpm -r run test",
+    "lint": "pnpm -r run lint",
+    "db:migrate": "pnpm --filter @themis/api run db:migrate",
+    "db:seed": "pnpm --filter @themis/api run db:seed"
+  }
+}
