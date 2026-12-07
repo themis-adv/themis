@@ -3,19 +3,35 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
+import { CasesController } from './cases/cases.controller';
+import { CasesService } from './cases/cases.service';
 import { AuthGuard } from './common/auth.guard';
 import { CommonModule } from './common/common.module';
+import { ContactsController } from './contacts/contacts.controller';
+import { ContactsService } from './contacts/contacts.service';
+import { CrmController } from './crm/crm.controller';
+import { CrmService } from './crm/crm.service';
+import { DashboardController } from './dashboard/dashboard.controller';
 import { HealthController } from './health.controller';
+import { IntegrationsController } from './integrations/integrations.controller';
+import { MonitoringWorker } from './integrations/monitoring.worker';
 import { NotificationsController } from './notifications/notifications.controller';
 import { OrgController } from './org/org.controller';
 import { OrgService } from './org/org.service';
+import { ProcessesController } from './processes/processes.controller';
+import { ProcessesService } from './processes/processes.service';
 
 @Module({
-  imports: [CommonModule, ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: Number(process.env.RATE_LIMIT_PER_MIN ?? 300) }], skipIf: () => process.env.THROTTLE_DISABLED === '1' })],
-  controllers: [HealthController, AuthController, OrgController, NotificationsController],
+  imports: [
+    CommonModule,
+    ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: Number(process.env.RATE_LIMIT_PER_MIN ?? 300) }], skipIf: () => process.env.THROTTLE_DISABLED === '1' }),
+  ],
+  controllers: [
+    HealthController, AuthController, OrgController, NotificationsController, ContactsController, CrmController,
+    CasesController, ProcessesController, IntegrationsController, DashboardController,
+  ],
   providers: [
-    AuthService,
-    OrgService,
+    AuthService, OrgService, ContactsService, CrmService, CasesService, ProcessesService, MonitoringWorker,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
