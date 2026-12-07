@@ -3,19 +3,19 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "nest start --watch",
+    "dev": "nest start --watch --exec \"node --env-file-if-exists=.env\"",
     "build": "nest build",
-    "start": "node dist/main.js",
+    "start": "node --env-file-if-exists=.env dist/main.js",
     "test": "jest --runInBand",
     "test:unit": "jest --runInBand test/unit",
     "test:e2e": "jest --runInBand test/e2e",
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
-    "db:seed": "ts-node --transpile-only prisma/seed.ts",
+    "db:seed": "node --env-file-if-exists=.env -r ts-node/register/transpile-only prisma/seed.ts",
     "prisma:generate": "prisma generate"
   },
   "prisma": {
-    "seed": "ts-node --transpile-only prisma/seed.ts"
+    "seed": "node --env-file-if-exists=.env -r ts-node/register/transpile-only prisma/seed.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.12",

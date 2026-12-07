@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { Request } from 'express';
+import type { Request } from 'express';
 import { z } from 'zod';
 import { Auth, AuthContext, NoOrg, OrgContext, Perm, Public } from '../common/auth-context';
 import { isValidCNPJ, onlyDigits } from '../common/br-docs';

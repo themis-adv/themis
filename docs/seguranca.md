@@ -1,0 +1,64 @@
+# Segurança e políticas de acesso
+
+## Isolamento entre escritórios (RLS)
+
+Migração `apps/api/prisma/migrations/20261207230500_rls/migration.sql`. Resumo:
+
+```sql
+CREATE FUNCTION themis_org()    RETURNS uuid    AS $$ SELECT nullif(current_setting('app.org_id', true), '')::uuid $$;
+CREATE FUNCTION themis_user()   RETURNS uuid    AS $$ SELECT nullif(current_setting('app.user_id', true), '')::uuid $$;
+CREATE FUNCTION themis_system() RETURNS boolean AS $$ SELECT coalesce(current_setting('app.system', true), '') = 'on' $$;
+
+-- Para cada tabela de negócio:
+ALTER TABLE "<t>" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "<t>" FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON "<t>"
+  USING      (themis_system() OR "organizationId" = themis_org())
+  WITH CHECK (themis_system() OR "organizationId" = themis_org());
+
+-- Auditoria: somente leitura e inserção para a aplicação
+REVOKE UPDATE, DELETE, TRUNCATE ON "AuditLog" FROM themis_app;
+```
+
+- Sem contexto definido, **nenhuma linha** de tabela de negócio é visível (negado por padrão).
+- `Organization` e `Membership` têm políticas próprias: o usuário vê os escritórios dos quais é membro.
+- `app.system = 'on'` só é usado em fluxos controlados de autenticação (criação do escritório na confirmação de e-mail, aceite de convite, leitura das associações do usuário em `/auth/me`).
+- Toda tabela nova precisa de RLS na **mesma migração** em que é criada.
+- Teste: `apps/api/test/e2e/org.spec.ts` → “isolamento entre escritórios”. No ambiente Docker também foi conferido direto no banco: o papel `themis_app` sem contexto lê 0 linhas e não consegue apagar registros de auditoria.
+
+## Autenticação
+
+| Item | Implementação |
+|---|---|
+| Senha | Argon2id (`@node-rs/argon2`), mínimo 10 caracteres com letras e números |
+| Bloqueio | 5 falhas → 15 min; mensagens não revelam se o e-mail existe |
+| MFA | TOTP (RFC 6238), janela ±1, código não reutilizável (`mfaLastStep`), segredo criptografado com AES-256-GCM |
+| Sessão | Token aleatório de 256 bits, cookie httpOnly, hash SHA-256 no banco, validade de 14 dias e expiração por inatividade de 12 h |
+| Revogação | Logout, “sair das outras sessões” e troca/redefinição de senha encerram sessões; a suspensão de um membro tira o escritório das sessões dele na hora (a próxima requisição já é negada) |
+| Tokens de e-mail | Uso único, hash no banco, expiração (verificação 24 h, redefinição 30 min, convite 7 dias) |
+| Antirrobô | Cloudflare Turnstile no cadastro quando `TURNSTILE_SECRET_KEY` existe; limites de taxa por IP em todas as rotas públicas |
+| CSRF | Cabeçalho obrigatório `x-themis-csrf` em mutações + SameSite=Lax |
+| Cabeçalhos | API: `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, CSP `default-src 'none'`; Web: `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` |
+
+## Autorização
+
+1. **Perfil (RBAC):** matriz módulo × ação (`view`, `create`, `edit`, `delete`, `approve`, `export`), negada por padrão. Perfis padrão: Administrador, Gestor, Advogado, Auxiliar, Financeiro. O Administrador é imutável e sempre resta ao menos um ativo.
+2. **Registro:** `common/visibility.ts` monta o filtro de casos/processos visíveis:
+   - `PUBLIC` — todos com permissão no módulo;
+   - `PRIVATE` — responsável + concessões (`AccessGrant`);
+   - `TEAM` — membros da equipe + concessões;
+   - **segredo de justiça** — responsável, administradores e concessões, independentemente da visibilidade.
+   O mesmo filtro é usado em listas, fichas, busca global, painel e contagens; registro invisível responde `404`.
+3. **Campos sensíveis:** notas confidenciais de atendimento só para autor e administradores; alterar sigilo/acesso de processo só para responsável ou administrador.
+
+## Auditoria
+
+- Cada registro guarda `prevHash` e `hash = SHA-256(JSON canônico de [prevHash, escritório, autor, ação, entidade, id, mudanças, data])`, com bloqueio consultivo por escritório para manter a ordem.
+- Campos sensíveis (senha, token, segredo, documento, CPF/CNPJ, MFA) são mascarados antes de gravar.
+- `GET /api/audit/verify` percorre a cadeia e aponta o primeiro registro inconsistente. Testes cobrem adulteração e tentativa de alteração pela aplicação.
+
+## Dados e LGPD (estado atual)
+
+- Exportação de contatos neutraliza fórmulas (`=`, `+`, `-`, `@`) para evitar injeção em planilhas.
+- Campo de base legal/consentimento no contato.
+- Pendentes: exportação e exclusão a pedido do titular, política de retenção (funções 19.05, 19.06, 20.07).

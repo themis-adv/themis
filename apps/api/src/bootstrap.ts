@@ -2,7 +2,7 @@ import { INestApplication, Logger } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
 import { randomUUID } from 'node:crypto';
 import { ErrorsFilter } from './common/errors.filter';
-import { NextFunction, Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 
 /** Configuração comum (usada por main.ts e pelos testes e2e). */
 export function configureApp(app: INestApplication) {
@@ -17,6 +17,7 @@ export function configureApp(app: INestApplication) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'same-origin');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'"); // a API só devolve JSON/arquivos
     const start = Date.now();
     res.on('finish', () => {
       if (process.env.NODE_ENV !== 'test') log.log(`${id} ${req.method} ${req.path} ${res.statusCode} ${Date.now() - start}ms`);

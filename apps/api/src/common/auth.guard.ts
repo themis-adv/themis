@@ -1,6 +1,6 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { Request } from 'express';
+import type { Request } from 'express';
 import { ALLOW_MFA_PENDING, AuthContext, NO_ORG, PERM, PUBLIC } from './auth-context';
 import { sha256 } from './crypto';
 import { DbService } from './db.service';

@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { Request, Response } from 'express';
+import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { AllowMfaPending, Auth, AuthContext, NoOrg, Public } from '../common/auth-context';
 import { SESSION_COOKIE } from '../common/auth.guard';
@@ -14,7 +14,7 @@ const GENERIC = { message: 'Se os dados estiverem corretos, você receberá um e
 export function setSessionCookie(res: Response, token: string) {
   res.cookie(SESSION_COOKIE, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
+    secure: (process.env.APP_URL ?? '').startsWith('https://'),
     sameSite: 'lax',
     path: '/',
     maxAge: 1000 * 60 * 60 * 24 * 14,

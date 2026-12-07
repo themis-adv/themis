@@ -49,7 +49,7 @@ export default function Members() {
             <td>{m.mfa ? <Badge tone="green">Ativo</Badge> : <Badge tone="atencao">Desativado</Badge>}</td>
             <td>{m.status === 'ACTIVE' ? 'Ativo' : <Badge tone="critico">Suspenso</Badge>}</td>
             <td>{can('equipe', 'edit') && m.userId !== me!.user.id && (m.status === 'ACTIVE'
-              ? <Button size="sm" variant="ghost" onClick={() => confirm(`Suspender ${m.name}? O acesso é revogado imediatamente e as sessões são encerradas. Os registros e o histórico permanecem.`) && act(() => api(`/members/${m.id}`, { method: 'PATCH', body: { status: 'SUSPENDED' } }), 'Acesso revogado')}>Suspender</Button>
+              ? <Button size="sm" variant="ghost" onClick={() => confirm(`Suspender ${m.name}? O acesso a este escritório é revogado imediatamente. Os registros e o histórico permanecem.`) && act(() => api(`/members/${m.id}`, { method: 'PATCH', body: { status: 'SUSPENDED' } }), 'Acesso revogado')}>Suspender</Button>
               : <Button size="sm" variant="ghost" onClick={() => act(() => api(`/members/${m.id}`, { method: 'PATCH', body: { status: 'ACTIVE' } }), 'Acesso restabelecido')}>Reativar</Button>)}</td>
           </tr>
         ))}</Table>

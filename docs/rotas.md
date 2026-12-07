@@ -1,0 +1,43 @@
+# Rotas e telas (web)
+
+Todas as telas autenticadas usam a mesma estrutura: menu lateral por permissão, busca global (`Ctrl+K`), menu “+ Novo”, notificações e menu do usuário. Itens sem permissão não aparecem; acesso direto à URL responde com a mensagem de permissão da API.
+
+## Públicas
+
+| Rota | Tela | Funções |
+|---|---|---|
+| `/` | Apresentação do produto com status disponível/beta/planejado | 01.01 |
+| `/criar-conta` | Cadastro (nome, escritório, e-mail, senha, termos) | 01.02 |
+| `/verificar-email?token=` | Confirmação do e-mail e criação do escritório | 01.02 |
+| `/entrar`, `/entrar/verificacao` | Login e segunda etapa (TOTP) | 01.03 |
+| `/recuperar-senha`, `/redefinir-senha?token=` | Recuperação de acesso | 01.03 |
+| `/convite?token=` | Aceite de convite (conta nova ou existente) | 03.01 |
+| `/escritorios` | Escolha do escritório ativo | 01.04 |
+
+## Autenticadas
+
+| Rota | Tela | Permissão | Funções |
+|---|---|---|---|
+| `/onboarding` | Implantação guiada | configuracoes:edit | 01.05 |
+| `/painel` | Cards por papel, central de urgências, implantação | dashboard:view | 02.01, 02.02 |
+| `/perfil` | Preferências, senha, MFA, sessões | — | 01.03, 01.07 |
+| `/contatos` | Lista com filtros, vistas salvas, exportação | contatos:view | 04.01, 02.04, 04.06 |
+| `/contatos/novo`, `/contatos/{id}/editar` | Cadastro PF/PJ | contatos:create/edit | 04.01 |
+| `/contatos/{id}` | Ficha 360º | contatos:view | 04.02, 04.03 |
+| `/contatos/duplicados` | Sugestões e mesclagem | contatos:edit | 04.04 |
+| `/contatos/importar` | Importação em 3 etapas | contatos:create | 04.06 |
+| `/crm` | Funil de leads (Kanban) | crm:view | 05.01, 05.02 |
+| `/crm/leads/{id}` | Ficha do lead, atendimentos, propostas, conversão | crm:view | 05.03–05.05 |
+| `/crm/atendimentos` | Agenda de atendimentos | crm:view | 05.03 |
+| `/crm/relatorio` | Conversão por origem e coorte | crm:view | 05.07, 18.03 |
+| `/casos` | Lista e Kanban | casos:view | 06.03 |
+| `/casos/novo` | Novo caso | casos:create | 06.01 |
+| `/casos/{id}` | Pasta digital, status, judicialização, partes, acesso | casos:view | 06.02, 06.04–06.06 |
+| `/processos` | Lista com filtros e vistas | processos:view | 07.07 |
+| `/processos/novo` | Consulta DataJud com prévia ou cadastro manual | processos:create | 07.01, 07.02 |
+| `/processos/{id}` | Ficha completa | processos:view | 07.04–07.10, 08.04 |
+| `/configuracoes/escritorio` | Dados institucionais e versões | configuracoes:view | 01.06 |
+| `/configuracoes/membros` | Membros, convites, equipes, transferência | equipe:view | 03.01, 03.04 |
+| `/configuracoes/perfis` | Matriz de permissões | papeis:view | 03.02 |
+| `/configuracoes/integracoes` | Catálogo de conectores e execuções | integracoes:view | 08.01, 08.06 |
+| `/configuracoes/auditoria` | Trilha e verificação de integridade | auditoria:view | 03.05 |

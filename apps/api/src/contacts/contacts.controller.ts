@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { Response } from 'express';
+import type { Response } from 'express';
 import { z } from 'zod';
 import { Auth, OrgContext, Perm } from '../common/auth-context';
 import { pageSchema, parse, uuid } from '../common/validation';

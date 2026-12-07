@@ -1,0 +1,266 @@
+# Matriz de requisitos — implementado × pendente
+
+Base: *Catálogo Funcional THEMIS*, edição 1.0 (20 módulos, 143 funções). Situação do código nesta entrega (fase 1: fundação + núcleo).
+
+Legenda: ✅ implementado e coberto por testes · 🟡 parcial (o que falta está descrito) · ⏳ pendente (fase indicada) · 🚫 não suportado por falta de provedor autorizado.
+
+Fases seguintes propostas: **2** — verificação ao vivo do DataJud com chave, pendências parciais dos módulos 01–08; **3** — publicações, prazos, tarefas e agenda (09–12); **4** — documentos, contratos e financeiro (13–15); **5** — portal do cliente, IA (Claude), relatórios, encerramento/LGPD e administração SaaS (16–20).
+
+## Resumo
+
+| Situação | Funções |
+|---|---|
+| ✅ Implementado | 45 |
+| 🟡 Parcial | 19 |
+| ⏳ Pendente | 78 |
+| 🚫 Não suportado | 1 |
+| **Total** | **143** |
+
+### Integrações reais — estado honesto
+
+- **DataJud (CNJ):** conector implementado contra a API pública real (`POST /api_publica_{tribunal}/_search`, cabeçalho `Authorization: APIKey …`). Testado com respostas gravadas no formato oficial; **não verificado ao vivo** porque a chave pública não foi configurada neste ambiente. Com `DATAJUD_API_KEY` definida, consulta, importação e monitoramento passam a funcionar sem mudança de código.
+- **Busca por OAB, publicações (DJEN/Domicílio), credenciais de tribunal, assinatura eletrônica, pagamentos:** não há conector; o sistema informa isso em vez de simular.
+- **E-mail:** SMTP real (Mailpit no ambiente local).
+
+## 01 — Identidade, entrada e configuração
+
+| ID | Função | Situação | Observações | Onde |
+|---|---|---|---|---|
+| 01.01 | Página pública e apresentação do produto | ✅ Implementado | Página pública com status disponível/beta/planejado por módulo; sem preços nem integrações inexistentes. | `/` |
+| 01.02 | Criação de conta e validação de e-mail | ✅ Implementado | E-mail normalizado e único, link de uso único com expiração (24 h), termos obrigatórios, Turnstile quando configurado + rate limit, eventos auditados. | `/criar-conta`, `/verificar-email` |
+| 01.03 | Login, logout e recuperação de acesso | ✅ Implementado | Argon2id, MFA TOTP com proteção contra reutilização, bloqueio após 5 falhas, sessões listáveis/revogáveis, recuperação por link único, mensagens genéricas, cookie httpOnly + CSRF. | `/entrar`, `/recuperar-senha`, `/perfil` |
+| 01.04 | Escolha de organização e perfil | ✅ Implementado | Seleção de escritório ativo; permissões e contexto RLS trocam imediatamente. | `/escritorios` |
+| 01.05 | Onboarding guiado | ✅ Implementado | Onboarding em etapas com progresso salvo, pular e retomar; checklist no painel. | `/onboarding` |
+| 01.06 | Cadastro institucional e marca | 🟡 Parcial | Dados, CNPJ validado, endereço, contatos, rodapé/assinatura, versões. Falta upload de logotipo (só URL) — depende do armazenamento de arquivos (fase 4). | `/configuracoes/escritorio` |
+| 01.07 | Preferências de usuário, fuso e acessibilidade | ✅ Implementado | Fuso, formato de data, tema claro/escuro, densidade, preferências de notificação; foco visível, rótulos e navegação por teclado. | `/perfil` |
+
+## 02 — Navegação, dashboard e busca
+
+| ID | Função | Situação | Observações | Onde |
+|---|---|---|---|---|
+| 02.01 | Dashboard por papel | ✅ Implementado | Cards conforme permissões do papel; módulos futuros ficam ocultos e listados como “próximas fases”. | `/painel` |
+| 02.02 | Central de urgências e alertas | 🟡 Parcial | Falhas de integração, atendimentos em 24 h, ações de lead atrasadas e aniversários, com severidade/motivo/ação. Prazos, publicações, tarefas e audiências: fase 3. | `/painel` |
+| 02.03 | Busca global por entidade | ✅ Implementado | Busca global (Ctrl+K) em contatos, leads, casos e processos respeitando sigilo e permissões. | todas as telas |
+| 02.04 | Filtros salvos e vistas pessoais | ✅ Implementado | Vistas salvas por usuário em contatos, leads, atendimentos, casos e processos. | listas |
+| 02.05 | Ações rápidas e notificações | 🟡 Parcial | Menu “+ Novo” e central de notificações in-app com deduplicação. E-mail/push de notificações e resumo diário: pendentes. | barra superior |
+
+## 03 — Usuários, equipes e autorização
+
+| ID | Função | Situação | Observações | Onde |
+|---|---|---|---|---|
+| 03.01 | Convites e gestão de membros | ✅ Implementado | Convite por e-mail com expiração, revogação, aceite por conta nova ou existente, suspensão com revogação imediata de sessões, limite de usuários. | `/configuracoes/membros` |
+| 03.02 | Perfis de acesso (RBAC) | ✅ Implementado | Matriz módulo × ação, negado por padrão; perfil Administrador protegido; ao menos um admin ativo. | `/configuracoes/perfis` |
+| 03.03 | Processos públicos, privados e por equipe | ✅ Implementado | Visibilidade pública interna, privada (responsável + concessões) e por equipe em casos e processos; vale para ficha, lista, busca e painel. | fichas de caso/processo |
+| 03.04 | Organização em equipes e substituições | 🟡 Parcial | Equipes com líder, substituto e membros; transferência de responsabilidades com simulação. Substituição automática por período de ausência: pendente. | `/configuracoes/membros` |
+| 03.05 | Auditoria e histórico de mudanças | ✅ Implementado | Log encadeado por hash (SHA-256), mascaramento de dados sensíveis, sem UPDATE/DELETE para a aplicação, verificação de integridade na tela. | `/configuracoes/auditoria` |
+
+## 04 — Clientes, contatos e relacionamento
+
+| ID | Função | Situação | Observações | Onde |
+|---|---|---|---|---|
+| 04.01 | Cadastro pessoa física e jurídica | ✅ Implementado | PF/PJ com CPF/CNPJ validados e únicos por escritório, endereço, representante, consentimento. | `/contatos/novo` |
+| 04.02 | Contatos com múltiplos papéis | ✅ Implementado | Mesmo contato como cliente, parte contrária, testemunha etc. em casos e processos, com histórico de participação. | fichas |
+| 04.03 | Ficha 360º do cliente | 🟡 Parcial | Ficha 360º com casos, processos, atendimentos, leads e histórico. Documentos e financeiro aparecem como abas de fase futura. | `/contatos/{id}` |
+| 04.04 | Deduplicação e mesclagem de contatos | ✅ Implementado | Sugestão por e-mail/telefone/nome, mesclagem que move vínculos e auditoria, desfazer. | `/contatos/duplicados` |
+| 04.05 | Lembretes e dados relevantes | 🟡 Parcial | Lembrete de aniversário na central de urgências. Outros lembretes por contato: pendentes (dependem de tarefas, fase 3). | ficha do contato |
+| 04.06 | Importar e exportar contatos | ✅ Implementado | Importação CSV/XLSX em 3 etapas (mapeamento, prévia com erros por linha, confirmação idempotente); exportação CSV com neutralização de fórmulas. | `/contatos/importar` |
+
+## 05 — CRM, captação ética e atendimentos
+
+| ID | Função | Situação | Observações | Onde |
+|---|---|---|---|---|
+| 05.01 | Cadastro de lead/oportunidade | ✅ Implementado | Lead com origem, área, relato, responsável e próxima ação. | `/crm` |
+| 05.02 | Funil comercial Kanban | ✅ Implementado | Funil em colunas com transições válidas; “perdido” exige motivo; “contratado” só por conversão. | `/crm` |
+| 05.03 | Atendimento e consulta jurídica | ✅ Implementado | Atendimento presencial/vídeo/telefone, pago exige valor, notas confidenciais visíveis só ao autor/admin. Cobrança real do atendimento: fase 4. | `/crm/atendimentos` |
+| 05.04 | Propostas de honorários | 🟡 Parcial | Propostas versionadas (anterior vira “substituída”), status e aviso de que proposta aceita não substitui contrato. Geração de PDF e envio: pendentes. | ficha do lead |
+| 05.05 | Conversão de atendimento em caso | ✅ Implementado | Conversão reaproveita o contato (sem duplicar), cria caso numerado e mantém o vínculo de origem. | ficha do lead |
+| 05.06 | Perfil profissional e comunidade | ⏳ Pendente | Perfil profissional público e comunidade: fase 5 (exige revisão ética/OAB de publicidade). | — |
+| 05.07 | Indicação e origem de contratação | ✅ Implementado | Origem e detalhe da indicação no lead; relatório de conversão por origem e coorte. | `/crm/relatorio` |
+
+## 06 — Casos jurídicos extrajudiciais
+
+| ID | Função | Situação | Observações | Onde |
+|---|---|---|---|---|
+| 06.01 | Criar caso extrajudicial | ✅ Implementado | Caso com cliente, área, objetivo, responsável, acesso, equipe e etiquetas; número interno sequencial por escritório. | `/casos/novo` |
+| 06.02 | Pasta digital do caso | 🟡 Parcial | Pasta digital com resumo, partes, processos, atendimentos, acesso e histórico. Atividades, documentos e honorários: abas de fase futura. | `/casos/{id}` |
+| 06.03 | Casos em Kanban e etiquetas | ✅ Implementado | Visão Kanban por status e etiquetas; mudança de status só pela ficha (exige motivo). | `/casos?vista=kanban` |
+| 06.04 | Converter caso em processo | ✅ Implementado | Judicialização cria processo vinculado, preserva histórico e inclui o cliente como parte. | `/casos/{id}` |
+| 06.05 | Vários processos no mesmo caso | ✅ Implementado | Vários processos por caso, com principal e associados. | `/casos/{id}` |
+| 06.06 | Suspender, concluir, arquivar e reativar | ✅ Implementado | Máquina de estados com motivo obrigatório, resumo final, lista de pendências e reabertura auditada. | `/casos/{id}` |
+
+## 07 — Cadastro e organização de processos
+
+| ID | Função | Situação | Observações | Onde |
+|---|---|---|---|---|
+| 07.01 | Cadastro manual de processo | ✅ Implementado | Cadastro manual com validação do dígito verificador CNJ (módulo 97), exceção para números fora do padrão, bloqueio de duplicidade. | `/processos/novo` |
+| 07.02 | Busca pelo número CNJ | ✅ Implementado | Consulta real à API Pública do DataJud com prévia (nada gravado até confirmar) e importação de movimentos. **Não verificado ao vivo neste ambiente: falta a chave `DATAJUD_API_KEY`.** Sem chave, a tela informa “não configurado”. | `/processos/novo` |
+| 07.03 | Busca por OAB e em lote | 🚫 Não suportado | Busca por OAB: nenhum provedor autorizado integrado e o DataJud público não oferece — a API responde `supported:false` e a tela explica. Importação em lote por lista de CNJ: pendente. | — |
+| 07.04 | Partes, advogados e polos | ✅ Implementado | Partes com papel, polo, cliente; encerramento de participação mantém histórico; bloqueio de cliente × parte contrária no mesmo processo. | `/processos/{id}` |
+| 07.05 | Ficha completa de processo | 🟡 Parcial | Ficha com dados, indicadores, andamentos, partes, vínculos, monitoramento, acesso e histórico. Prazos, documentos e financeiro: abas de fase futura. | `/processos/{id}` |
+| 07.06 | Recursos, incidentes, apensos e dependentes | ✅ Implementado | Vínculos recurso/incidente/apenso/dependente/conexo com bloqueio de ciclo (CTE recursiva). | `/processos/{id}` |
+| 07.07 | Classificações, tags e filtros | ✅ Implementado | Etiquetas, prioridade, fase, área, tribunal e filtros combináveis com vistas salvas. | `/processos` |
+| 07.08 | Processo em segredo de justiça | ✅ Implementado | Segredo de justiça: acesso restrito ao responsável, admins e concessões; vale para busca, listas e painel; só responsável/admin altera sigilo. | `/processos/{id}` |
+| 07.09 | Desvincular e reativar monitoramento | ✅ Implementado | Ativar/suspender monitoramento com motivo; sem chave, fica em “falha” com o motivo (nunca finge estar ativo). | `/processos/{id}` |
+| 07.10 | Encerrar com resultado processual | ✅ Implementado | Encerramento com desfecho, êxito, datas, valor e motivo; aviso de que não equivale a arquivamento judicial; reabertura com motivo. | `/processos/{id}` |
+
+## 08 — Monitoramento judicial e conectores
+
+| ID | Função | Situação | Observações | Onde |
+|---|---|---|---|---|
+| 08.01 | Catálogo de tribunais suportados | ✅ Implementado | Catálogo gerado da mesma tabela de tribunais usada pelo conector (STJ, TST, STM, TRFs, TJs, TRTs, TREs, TJMs); indica se já houve consulta real. | `/configuracoes/integracoes` |
+| 08.02 | Consulta periódica de movimentos | ✅ Implementado | Fila BullMQ com job periódico, idempotência por janela, 3 tentativas com backoff, limite de taxa e fila de falhas. Não verificado ao vivo (sem chave). | worker da API |
+| 08.03 | Credenciais judiciais e certificado A1 | ⏳ Pendente | Credenciais de tribunal e certificado A1: fase 5. Já existe criptografia AES-256-GCM (`SECRETS_KEY`) para o cofre. | — |
+| 08.04 | Status de monitoramento | ✅ Implementado | Status pendente/ativo/falha/pausado/não suportado/não monitorado, com motivo, última tentativa e última captura válida. | ficha e lista |
+| 08.05 | Deduplicação de andamentos | ✅ Implementado | Hash de código + data/hora + descrição + complementos; índice único por processo; payload bruto guardado. | — |
+| 08.06 | Histórico e reconciliação | 🟡 Parcial | Histórico de execuções por processo e geral. Reconciliação assistida entre andamento manual e capturado: pendente. | `/configuracoes/integracoes` |
+| 08.07 | Queda de integração | ✅ Implementado | Falha marca o processo, preserva a última captura válida, notifica o responsável (uma vez por dia) e aparece na central de urgências. | painel e ficha |
+
+## 09 — Publicações, intimações e tratamento
+
+| ID | Função | Situação | Observações | Onde |
+|---|---|---|---|---|
+| 09.01 | Cadastro de OABs monitoradas | ⏳ Pendente | Fase 3. | — |
+| 09.02 | Caixa de entrada de publicações | ⏳ Pendente | Fase 3. | — |
+| 09.03 | Leitura original e análise | ⏳ Pendente | Fase 3. | — |
+| 09.04 | Vincular a processo existente | ⏳ Pendente | Fase 3. | — |
+| 09.05 | Criar tarefa e prazo da publicação | ⏳ Pendente | Fase 3. | — |
+| 09.06 | Tratamento por IA | ⏳ Pendente | Fase 3. | — |
+| 09.07 | Estados de tratamento e distribuição | ⏳ Pendente | Fase 3. | — |
+| 09.08 | Conferência de duplicidades e republicações | ⏳ Pendente | Fase 3. | — |
+
+## 10 — Cálculo, gestão e conclusão de prazos
+
+| ID | Função | Situação | Observações | Onde |
+|---|---|---|---|---|
+| 10.01 | Prazo manual e por publicação | ⏳ Pendente | Fase 3. | — |
+| 10.02 | Motor determinístico de contagem | ⏳ Pendente | Fase 3. | — |
+| 10.03 | Feriados e suspensões por tribunal | ⏳ Pendente | Fase 3. | — |
+| 10.04 | Sugestão IA e confirmação humana | ⏳ Pendente | Fase 3. | — |
+| 10.05 | Prazos internos de segurança | ⏳ Pendente | Fase 3. | — |
+| 10.06 | Alertas graduados de prazo | ⏳ Pendente | Fase 3. | — |
+| 10.07 | Dupla revisão e aprovação | ⏳ Pendente | Fase 3. | — |
+| 10.08 | Protocolo e comprovante | ⏳ Pendente | Fase 3. | — |
+| 10.09 | Reabertura e recalculação | ⏳ Pendente | Fase 3. | — |
+
+## 11 — Tarefas, Kanban e workflows
+
+| ID | Função | Situação | Observações | Onde |
+|---|---|---|---|---|
+| 11.01 | Tarefa simples | ⏳ Pendente | Fase 3. | — |
+| 11.02 | Delegação e substituição | ⏳ Pendente | Fase 3. | — |
+| 11.03 | Lista, Kanban e calendário | ⏳ Pendente | Fase 3. | — |
+| 11.04 | Checklists e subtarefas | ⏳ Pendente | Fase 3. | — |
+| 11.05 | Comentários, menções e anexos | ⏳ Pendente | Fase 3. | — |
+| 11.06 | Tarefas recorrentes | ⏳ Pendente | Fase 3. | — |
+| 11.07 | Workflow reutilizável | ⏳ Pendente | Fase 3. | — |
+| 11.08 | Fluxo de aprovação de peça | ⏳ Pendente | Fase 3. | — |
+| 11.09 | Carga de trabalho e SLA interno | ⏳ Pendente | Fase 3. | — |
+
+## 12 — Agenda, audiências, reuniões e transcrição
+
+| ID | Função | Situação | Observações | Onde |
+|---|---|---|---|---|
+| 12.01 | Agenda diária/semanal/mensal | ⏳ Pendente | Fase 3. | — |
+| 12.02 | Audiências e perícias | ⏳ Pendente | Fase 3. | — |
+| 12.03 | Consulta e reunião com cliente | ⏳ Pendente | Fase 3. | — |
+| 12.04 | Integração Google/Outlook | ⏳ Pendente | Fase 3. | — |
+| 12.05 | Videoconferência e transcrição | ⏳ Pendente | Fase 3. | — |
+| 12.06 | Ata e encaminhamentos pós-reunião | ⏳ Pendente | Fase 3. | — |
+
+## 13 — Documentos, modelos e arquivos
+
+| ID | Função | Situação | Observações | Onde |
+|---|---|---|---|---|
+| 13.01 | Upload e biblioteca documental | ⏳ Pendente | Fase 4. | — |
+| 13.02 | Pastas, tags e pesquisa | ⏳ Pendente | Fase 4. | — |
+| 13.03 | Pré-visualização e histórico de versões | ⏳ Pendente | Fase 4. | — |
+| 13.04 | Modelos com variáveis dinâmicas | ⏳ Pendente | Fase 4. | — |
+| 13.05 | Editor de peça e exportação | ⏳ Pendente | Fase 4. | — |
+| 13.06 | Compartilhamento com cliente | ⏳ Pendente | Fase 4. | — |
+| 13.07 | Integração com Drive | ⏳ Pendente | Fase 4. | — |
+
+## 14 — Contratos e assinatura eletrônica
+
+| ID | Função | Situação | Observações | Onde |
+|---|---|---|---|---|
+| 14.01 | Modelos de contrato e procuração | ⏳ Pendente | Fase 4. | — |
+| 14.02 | Fluxo de aprovação contratual | ⏳ Pendente | Fase 4. | — |
+| 14.03 | Assinatura eletrônica integrada | ⏳ Pendente | Fase 4. | — |
+| 14.04 | Lembretes e cancelamento da assinatura | ⏳ Pendente | Fase 4. | — |
+| 14.05 | Geração de parcelas a partir do contrato | ⏳ Pendente | Fase 4. | — |
+| 14.06 | Aditivos e distratos | ⏳ Pendente | Fase 4. | — |
+
+## 15 — Financeiro, honorários e cobranças
+
+| ID | Função | Situação | Observações | Onde |
+|---|---|---|---|---|
+| 15.01 | Plano de contas e centros de custo | ⏳ Pendente | Fase 4. | — |
+| 15.02 | Receitas e despesas | ⏳ Pendente | Fase 4. | — |
+| 15.03 | Honorários fixos, parcelados e êxito | ⏳ Pendente | Fase 4. | — |
+| 15.04 | Timesheet e cálculo de horas | ⏳ Pendente | Fase 4. | — |
+| 15.05 | Custas, adiantamentos e reembolsos | ⏳ Pendente | Fase 4. | — |
+| 15.06 | Contas a pagar e receber | ⏳ Pendente | Fase 4. | — |
+| 15.07 | Boletos, Pix e cartão | ⏳ Pendente | Fase 4. | — |
+| 15.08 | Integração Asaas e provedores | ⏳ Pendente | Fase 4. | — |
+| 15.09 | Régua de cobrança | ⏳ Pendente | Fase 4. | — |
+| 15.10 | Faturas, recibos e demonstrativos | ⏳ Pendente | Fase 4. | — |
+| 15.11 | Conciliação, caixa e relatórios | ⏳ Pendente | Fase 4. | — |
+
+## 16 — Cliente externo, portal e mensagens
+
+| ID | Função | Situação | Observações | Onde |
+|---|---|---|---|---|
+| 16.01 | Portal seguro do cliente | ⏳ Pendente | Fase 5. | — |
+| 16.02 | Página compartilhável por link | ⏳ Pendente | Fase 5. | — |
+| 16.03 | Publicação seletiva de andamento | ⏳ Pendente | Fase 5. | — |
+| 16.04 | Recebimento de arquivos pelo cliente | ⏳ Pendente | Fase 5. | — |
+| 16.05 | Mensagens e atualizações | ⏳ Pendente | Fase 5. | — |
+| 16.06 | Cobranças e assinaturas no portal | ⏳ Pendente | Fase 5. | — |
+
+## 17 — IA jurídica e produtividade
+
+| ID | Função | Situação | Observações | Onde |
+|---|---|---|---|---|
+| 17.01 | Resumo de movimentações e intimações | ⏳ Pendente | Fase 5. | — |
+| 17.02 | Detecção de prazos e audiências | ⏳ Pendente | Fase 5. | — |
+| 17.03 | Tradução de juridiquês | ⏳ Pendente | Fase 5. | — |
+| 17.04 | Elaboração assistida de peças | ⏳ Pendente | Fase 5. | — |
+| 17.05 | Pesquisa jurisprudencial assistida | ⏳ Pendente | Fase 5. | — |
+| 17.06 | Transcrição e resumo de reunião | ⏳ Pendente | Fase 5. | — |
+| 17.07 | IA contextual por processo | ⏳ Pendente | Fase 5. | — |
+| 17.08 | Centro de custos e governança de IA | ⏳ Pendente | Fase 5. | — |
+
+## 18 — Relatórios, indicadores e produtividade
+
+| ID | Função | Situação | Observações | Onde |
+|---|---|---|---|---|
+| 18.01 | Painel gerencial de processos | 🟡 Parcial | Contadores no painel (ativos, monitorados, casos por status). Painel gerencial com filtros: pendente. | `/painel` |
+| 18.02 | Relatórios de tarefas e SLA | ⏳ Pendente | Fase 5. | — |
+| 18.03 | Relatórios de atendimentos e CRM | ✅ Implementado | Conversão do funil por coorte e por origem. | `/crm/relatorio` |
+| 18.04 | Relatórios financeiros | ⏳ Pendente | Fase 5. | — |
+| 18.05 | Relatório de êxito e encerramento | ⏳ Pendente | Fase 5. | — |
+| 18.06 | Exportação de dados e agendamento | 🟡 Parcial | Exportação CSV de contatos. Demais exportações e agendamento: pendentes. | `/contatos` |
+
+## 19 — Encerramento, histórico e continuidade
+
+| ID | Função | Situação | Observações | Onde |
+|---|---|---|---|---|
+| 19.01 | Checklist de encerramento | 🟡 Parcial | Mudança de status do caso lista pendências antes de concluir. Checklist configurável: pendente. | `/casos/{id}` |
+| 19.02 | Resultado judicial detalhado | ✅ Implementado | Resultado do processo com desfecho, êxito, decisão, trânsito em julgado e valor. | `/processos/{id}` |
+| 19.03 | Arquivamento administrativo | ✅ Implementado | Arquivamento interno de caso/processo sem apagar dados; histórico mantido. | fichas |
+| 19.04 | Reabertura e reativação | ✅ Implementado | Reabertura de caso e processo com motivo auditado; resultado anterior preservado no log. | fichas |
+| 19.05 | Exportação para saída do sistema | ⏳ Pendente | Fase 5. | — |
+| 19.06 | Exclusão e retenção LGPD | ⏳ Pendente | Fase 5. | — |
+
+## 20 — Segurança, integrações e administração SaaS
+
+| ID | Função | Situação | Observações | Onde |
+|---|---|---|---|---|
+| 20.01 | Multi-tenant e isolamento | ✅ Implementado | PostgreSQL RLS com FORCE em todas as tabelas de negócio; aplicação conecta como papel sem privilégio de dono; contexto por transação; testes de isolamento. | — |
+| 20.02 | Cofre de credenciais e webhooks | 🟡 Parcial | Criptografia de segredos (AES-256-GCM) pronta. Interface de cofre e webhooks: pendentes. | — |
+| 20.03 | Fila de eventos e automações | 🟡 Parcial | Fila Redis/BullMQ em uso para monitoramento. Automações configuráveis: pendentes. | — |
+| 20.04 | Monitoramento e observabilidade | 🟡 Parcial | Health check, request-id em logs e respostas de erro, erros 500 sem detalhes internos. Métricas/alertas externos: pendentes. | `/api/health` |
+| 20.05 | Backups e restauração | ⏳ Pendente | Backups e restauração: procedimento descrito em `docs/operacao.md`; automação gerenciada: pendente. | — |
+| 20.06 | Assinaturas comerciais e limites | 🟡 Parcial | Limites por escritório (usuários e processos) verificados no servidor. Cobrança de assinatura: pendente. | — |
+| 20.07 | LGPD, consentimentos e governança | 🟡 Parcial | Campo de base legal/consentimento no contato e mascaramento no log. Exportação/exclusão do titular: pendentes (19.05/19.06). | — |
+| 20.08 | API pública e importador | 🟡 Parcial | Importador CSV/XLSX de contatos. API pública com chaves: pendente. | — |
