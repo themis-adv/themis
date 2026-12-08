@@ -121,8 +121,6 @@ export class CasesService {
         attendances: attendances.map((r) => (r.professionalId === a.userId || a.roleKey === 'admin' ? r : { ...r, confidentialNotes: r.confidentialNotes ? '[restrito]' : null })),
         grants,
         history: history.map((h) => ({ ...h, seq: h.seq.toString() })),
-        // Abas de módulos ainda não implementados nesta fase
-        pending: { documentos: 'fase 4', tarefas: 'fase 3', honorarios: 'fase 4' },
       };
     });
   }

@@ -43,6 +43,10 @@ import { TimesheetService } from './finance/timesheet.service';
 import { LegalAiService } from './ai/legal-ai.service';
 import { ReportsController } from './reports/reports.controller';
 import { ReportsService } from './reports/reports.service';
+import { ClosureController } from './closure/closure.controller';
+import { ClosureService } from './closure/closure.service';
+import { LgpdController } from './lgpd/lgpd.controller';
+import { LgpdService } from './lgpd/lgpd.service';
 import { PortalController } from './portal/portal.controller';
 import { PortalService } from './portal/portal.service';
 import { PortalClientService } from './portal/portal-client.service';
@@ -67,7 +71,7 @@ import { PublicApiController } from './saas/public-api.controller';
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: Number(process.env.RATE_LIMIT_PER_MIN ?? 300) }], skipIf: () => process.env.THROTTLE_DISABLED === '1' }),
   ],
   controllers: [
-    PortalController, ReportsController,
+    PortalController, ReportsController, ClosureController, LgpdController,
     HealthController, AuthController, OrgController, NotificationsController, ContactsController, CrmController,
     CasesController, ProcessesController, IntegrationsController, DashboardController, AttachmentsController, DeadlinesController, PublicationsController, TasksController, AgendaController, AiController, DocumentsController,
     ContractsController, ProvidersController, FinanceController, TimesheetController,
@@ -76,7 +80,7 @@ import { PublicApiController } from './saas/public-api.controller';
   providers: [
     AuthService, OrgService, ContactsService, CrmService, CasesService, ProcessesService, MonitoringWorker, AttachmentsService, DeadlinesService, CalendarService, PublicationsService, PublicationsWorker, TasksService, WorkflowsService, RecurrenceWorker, DeadlineAlertsWorker, AgendaService, AiService, DocumentsService, TemplatesService, SharesService,
     ContractsService, ProvidersService, FinanceService, BillingService, TimesheetService, FinanceWorker,
-    SaasService, ObservabilityService, PortalService, PortalClientService, LegalAiService, ReportsService,
+    SaasService, ObservabilityService, PortalService, PortalClientService, LegalAiService, ReportsService, ClosureService, LgpdService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
