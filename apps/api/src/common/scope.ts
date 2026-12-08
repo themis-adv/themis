@@ -41,3 +41,23 @@ export async function assertMembers(tx: Tx, ids: (string | null | undefined)[]) 
   const n = await tx.membership.count({ where: { userId: { in: want }, status: 'ACTIVE' } });
   if (n !== want.length) throw new ForbiddenException('Usuário informado não é membro ativo do escritório');
 }
+
+/** Contexto de visibilidade de OUTRO membro (menções, convites): papel e equipes dele. */
+export async function memberContext(tx: Tx, orgId: string, userId: string): Promise<OrgContext | null> {
+  const m = await tx.membership.findFirst({ where: { userId, status: 'ACTIVE' }, select: { role: { select: { key: true, permissions: true } } } });
+  if (!m) return null;
+  const teams = await tx.teamMember.findMany({ where: { userId }, select: { teamId: true } });
+  return { sessionId: '', userId, email: '', name: '', orgId, roleKey: m.role.key, permissions: m.role.permissions as OrgContext['permissions'], teamIds: teams.map((t) => t.teamId), ip: null };
+}
+
+/** O membro enxerga o processo/caso vinculado? (protege menções e convites a itens sigilosos). */
+export async function memberCanSee(tx: Tx, orgId: string, userId: string, l: { processId?: string | null; caseId?: string | null }) {
+  const ctx = await memberContext(tx, orgId, userId);
+  if (!ctx) return false;
+  try {
+    await assertLinks(tx, ctx, l);
+    return true;
+  } catch {
+    return false;
+  }
+}

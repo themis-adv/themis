@@ -25,3 +25,26 @@ export function urgencyLevel(businessDaysLeft: number, r: UrgencyRules): Urgency
   if (businessDaysLeft <= r.attentionDays) return 'atencao';
   return 'normal';
 }
+
+/** Converte data civil + hora local ("HH:MM") de um fuso IANA para instante UTC. */
+export function zonedToUtc(date: string, time: string, tz = ORG_TZ()) {
+  const [h, m] = time.split(':').map(Number);
+  const guess = Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10)), h, m);
+  const offset = (t: number) => {
+    const p = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(t));
+    const g = (k: string) => Number(p.find((x) => x.type === k)!.value);
+    return Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute'), g('second')) - t;
+  };
+  let t = guess - offset(guess);
+  t = guess - offset(t);
+  return new Date(t);
+}
+
+export function isValidTimeZone(tz: string) {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}

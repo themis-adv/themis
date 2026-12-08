@@ -316,3 +316,20 @@ export function internalDate(final: string, businessDaysBefore: number, calendar
   }
   return d;
 }
+
+/** Dia útil (seg–sex, sem feriado nacional nem entrada aprovada aplicável). */
+export function isBusinessDay(date: string, calendar: CalendarDay[] = [], court?: string | null) {
+  const ctx: Ctx = { input: {} as DeadlineInput, entries: calendar.filter((c) => applies(c, court, null)), holidays: new Map(), recess: false, recessBasis: '' };
+  return !nonBusinessReason(ctx, date, false);
+}
+
+/** Avança N dias úteis a partir da data (N=0 => a própria data ou o próximo útil). */
+export function addBusinessDays(date: string, n: number, calendar: CalendarDay[] = []) {
+  let d = date;
+  while (!isBusinessDay(d, calendar)) d = addDays(d, 1);
+  for (let i = 0; i < n; ) {
+    d = addDays(d, 1);
+    if (isBusinessDay(d, calendar)) i++;
+  }
+  return d;
+}
