@@ -89,6 +89,27 @@ export class AiService {
     return { output: res.parsed_output, usage: res.usage, model: res.model, fallback };
   }
 
+  /**
+   * Chamada genérica com saída estruturada (17.x). Isolada para substituição em testes.
+   * O sistema recebe as regras; o conteúdo do usuário vem delimitado e é tratado como dado.
+   */
+  async callStructured<S extends z.ZodTypeAny>(schema: S, system: string, user: string, effort: 'low' | 'medium' | 'high' = 'medium'): Promise<{ output: z.infer<S>; usage: unknown; model: string; fallback: boolean }> {
+    const res = await this.api().beta.messages.parse({
+      model: this.model,
+      max_tokens: 16000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: { effort, format: betaZodOutputFormat(schema) },
+      system,
+      messages: [{ role: 'user', content: user }],
+    });
+    if (res.stop_reason === 'refusal') throw new Error('O modelo recusou a solicitação');
+    if (res.stop_reason === 'max_tokens') throw new Error('Resposta incompleta (limite de tokens)');
+    if (!res.parsed_output) throw new Error('Resposta fora do formato esperado');
+    const fallback = (res.usage.iterations ?? []).some((i: { type: string }) => i.type === 'fallback_message');
+    return { output: res.parsed_output as z.infer<S>, usage: res.usage, model: res.model, fallback };
+  }
+
   /** Triagem de publicação (09.06): grava a análise ao lado — o texto original nunca é alterado. */
   async triagePublication(a: OrgContext, id: string) {
     const pub = await this.db.tenant(a, async (tx) => {

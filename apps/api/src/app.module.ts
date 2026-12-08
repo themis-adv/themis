@@ -40,6 +40,7 @@ import { FinanceController, TimesheetController } from './finance/finance.contro
 import { FinanceService } from './finance/finance.service';
 import { FinanceWorker } from './finance/finance.worker';
 import { TimesheetService } from './finance/timesheet.service';
+import { LegalAiService } from './ai/legal-ai.service';
 import { PortalController } from './portal/portal.controller';
 import { PortalService } from './portal/portal.service';
 import { PortalClientService } from './portal/portal-client.service';
@@ -73,7 +74,7 @@ import { PublicApiController } from './saas/public-api.controller';
   providers: [
     AuthService, OrgService, ContactsService, CrmService, CasesService, ProcessesService, MonitoringWorker, AttachmentsService, DeadlinesService, CalendarService, PublicationsService, PublicationsWorker, TasksService, WorkflowsService, RecurrenceWorker, DeadlineAlertsWorker, AgendaService, AiService, DocumentsService, TemplatesService, SharesService,
     ContractsService, ProvidersService, FinanceService, BillingService, TimesheetService, FinanceWorker,
-    SaasService, ObservabilityService, PortalService, PortalClientService,
+    SaasService, ObservabilityService, PortalService, PortalClientService, LegalAiService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
