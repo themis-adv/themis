@@ -1,7 +1,7 @@
 'use client';
 
 import clsx from 'clsx';
-import { Bell, FileText, FileSignature, Wallet, Briefcase, CalendarDays, CalendarRange, ClipboardList, Hourglass, Newspaper, BadgeCheck, Building2, ChevronDown, FolderKanban, Gavel, LayoutDashboard, LogOut, Plug, Plus, Search, Settings, ShieldCheck, User, Users } from 'lucide-react';
+import { Activity, BarChart3, Bot, CheckSquare, CreditCard, KeyRound, Lock, MessagesSquare, Workflow, Bell, FileText, FileSignature, Wallet, Briefcase, CalendarDays, CalendarRange, ClipboardList, Hourglass, Newspaper, BadgeCheck, Building2, ChevronDown, FolderKanban, Gavel, LayoutDashboard, LogOut, Plug, Plus, Search, Settings, ShieldCheck, User, Users } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
@@ -23,6 +23,8 @@ const NAV: { href: string; label: string; icon: any; module: Module }[] = [
   { href: '/contratos', label: 'Contratos', icon: FileSignature, module: 'contratos' },
   { href: '/financeiro', label: 'Financeiro', icon: Wallet, module: 'financeiro' },
   { href: '/horas', label: 'Horas (timesheet)', icon: Hourglass, module: 'timesheet' },
+  { href: '/portal-cliente', label: 'Portal do cliente', icon: MessagesSquare, module: 'portal' },
+  { href: '/relatorios', label: 'Relatórios', icon: BarChart3, module: 'relatorios' },
 ];
 const ADMIN: { href: string; label: string; icon: any; module: Module }[] = [
   { href: '/configuracoes/escritorio', label: 'Escritório', icon: Building2, module: 'configuracoes' },
@@ -31,6 +33,13 @@ const ADMIN: { href: string; label: string; icon: any; module: Module }[] = [
   { href: '/configuracoes/integracoes', label: 'Integrações', icon: Plug, module: 'integracoes' },
   { href: '/configuracoes/oabs', label: 'OABs monitoradas', icon: BadgeCheck, module: 'configuracoes' },
   { href: '/configuracoes/calendario', label: 'Calendário forense', icon: CalendarRange, module: 'prazos' },
+  { href: '/configuracoes/encerramento', label: 'Checklist de encerramento', icon: CheckSquare, module: 'configuracoes' },
+  { href: '/configuracoes/ia', label: 'Inteligência artificial', icon: Bot, module: 'configuracoes' },
+  { href: '/configuracoes/automacoes', label: 'Automações', icon: Workflow, module: 'configuracoes' },
+  { href: '/configuracoes/api', label: 'API e webhooks', icon: KeyRound, module: 'configuracoes' },
+  { href: '/configuracoes/lgpd', label: 'Privacidade e LGPD', icon: Lock, module: 'lgpd' },
+  { href: '/configuracoes/saude', label: 'Saúde do sistema', icon: Activity, module: 'integracoes' },
+  { href: '/configuracoes/plano', label: 'Plano e consumo', icon: CreditCard, module: 'configuracoes' },
   { href: '/configuracoes/auditoria', label: 'Auditoria', icon: Settings, module: 'auditoria' },
 ];
 
@@ -74,7 +83,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </>
           )}
         </nav>
-        <p className="px-5 py-4 text-[11px] text-slate-500">Fase 4 · documentos, contratos e financeiro</p>
+        <p className="px-5 py-4 text-[11px] text-slate-500">Fase 5 · portal, IA, relatórios e LGPD</p>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar onSearch={() => setSearchOpen(true)} />
