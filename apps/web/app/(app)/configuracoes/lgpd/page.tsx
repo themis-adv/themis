@@ -8,6 +8,7 @@ import { api, fmtDate, label } from '@/lib/api';
 
 const KINDS: Record<string, string> = { acesso: 'Acesso', correcao: 'Correção', exclusao: 'Exclusão/anonimização', portabilidade: 'Portabilidade', oposicao: 'Oposição', informacao: 'Informação' };
 const REC: Record<string, string> = { finalidade: 'Finalidades e bases legais', suboperador: 'Suboperadores', retencao: 'Retenção', incidente: 'Incidentes' };
+const FIELD: Record<string, string> = { pais: 'País', dados: 'Dados', finalidade: 'Finalidade', observacao: 'Observação', usadoQuando: 'Usado quando', descricao: 'Descrição', baseLegal: 'Base legal', prazo: 'Prazo' };
 const ST_TONE: Record<string, 'atencao' | 'blue' | 'green' | 'neutral'> = { recebida: 'atencao', em_analise: 'blue', concluida: 'green', recusada: 'neutral' };
 
 function Panel() {
@@ -31,7 +32,7 @@ function Panel() {
           {!p.records.filter((x: any) => x.kind === kind).length ? <p className="text-sm text-slate-500">Nenhum registro.</p> : (
             <ul className="divide-y divide-slate-100">{p.records.filter((x: any) => x.kind === kind).map((x: any) => (
               <li key={x.id} className="flex items-start justify-between gap-3 py-2 text-sm">
-                <div><p className="font-medium">{x.title}{!x.active && <> <Badge>Inativo</Badge></>}</p><dl className="text-xs text-slate-600">{Object.entries(x.data).map(([k, v]) => <div key={k}><dt className="inline font-medium">{label(k)}: </dt><dd className="inline">{String(v)}</dd></div>)}</dl></div>
+                <div><p className="font-medium">{x.title}{!x.active && <> <Badge>Inativo</Badge></>}</p><dl className="text-xs text-slate-600">{Object.entries(x.data).map(([k, v]) => <div key={k}><dt className="inline font-medium">{FIELD[k] ?? label(k)}: </dt><dd className="inline">{String(v)}</dd></div>)}</dl></div>
                 {can('lgpd', 'edit') && <Button size="sm" variant="ghost" onClick={() => setEd({ id: x.id, kind: x.kind, title: x.title, active: x.active, data: Object.entries(x.data).map(([k, v]) => ({ k, v: String(v) })) })}>Editar</Button>}
               </li>
             ))}</ul>

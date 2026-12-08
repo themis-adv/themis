@@ -311,6 +311,84 @@ try {
     await page.getByText('A receber vencido').waitFor();
     await page.getByText('Contratos aguardando').waitFor();
   });
+  // ---------------- fase 5 ----------------
+  page.on('dialog', (d) => d.accept());
+  const mariaEmail = `maria+${stamp}@example.test`;
+  const openProcess = async () => {
+    await page.goto(`${BASE}/processos`);
+    await page.getByRole('link', { name: /0000001-98\.2008\.8\.26\.0100/ }).first().click();
+    await page.waitForURL(/\/processos\/[0-9a-f-]{36}$/);
+  };
+  await step('Portal: convidar cliente liberando o caso', async () => {
+    await page.goto(`${BASE}/portal-cliente`);
+    await page.getByRole('button', { name: 'Convidar cliente' }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByLabel(/^Cliente/).fill('Maria Cliente');
+    await dlg.getByRole('button', { name: /Maria Cliente Fumaça/ }).first().click();
+    await dlg.getByLabel(/^Caso #/).first().check();
+    await dlg.getByRole('button', { name: 'Enviar convite' }).click();
+    await page.getByRole('cell', { name: 'Convidado' }).waitFor();
+  });
+  await step('Escritório publica andamento para o cliente (com aprovação)', async () => {
+    await openProcess();
+    await page.getByRole('tab', { name: 'Portal do cliente' }).click();
+    await page.getByRole('button', { name: 'Novo andamento' }).click();
+    await label('Título').fill('Ação distribuída');
+    await label('Texto para o cliente').fill('Sua ação foi distribuída e aguarda a citação da outra parte.');
+    await page.getByRole('button', { name: 'Salvar rascunho' }).click();
+    await page.getByRole('button', { name: 'Aprovar e publicar' }).click();
+    await page.getByText(/Publicado em/).waitFor();
+  });
+  await step('Cliente cria senha pelo convite e vê o processo e o andamento', async () => {
+    const link = (await lastLinkFor(mariaEmail, '/portal/convite')).replace(/^https?:\/\/[^/]+/, BASE);
+    await page.goto(link);
+    await label('Nova senha').fill('SenhaDoCliente123');
+    await label('Confirme a senha').fill('SenhaDoCliente123');
+    await page.getByRole('button', { name: 'Salvar e entrar' }).click();
+    await page.getByRole('heading', { name: 'Início' }).waitFor();
+    await page.getByText('Sua ação foi distribuída').waitFor();
+    await page.getByRole('link', { name: /0000001-98\.2008\.8\.26\.0100/ }).click();
+    await page.getByRole('heading', { name: /Processo 0000001-98/ }).waitFor();
+  });
+  await step('Cliente envia mensagem pelo portal', async () => {
+    await page.getByRole('link', { name: 'Mensagens' }).click();
+    await label('Mensagem').fill('Olá, preciso enviar algum documento?');
+    await page.getByRole('button', { name: 'Enviar' }).click();
+    await page.getByText('Olá, preciso enviar algum documento?').waitFor();
+  });
+  await step('Equipe vê a mensagem do cliente', async () => {
+    await page.goto(`${BASE}/portal-cliente`);
+    await page.getByRole('tab', { name: 'Mensagens' }).click();
+    await page.getByLabel(/^Cliente/).fill('Maria Cliente');
+    await page.getByRole('button', { name: /Maria Cliente Fumaça/ }).first().click();
+    await page.getByText('Olá, preciso enviar algum documento?').waitFor();
+  });
+  await step('IA sem chave configurada responde com erro real', async () => {
+    await openProcess();
+    await page.getByRole('tab', { name: 'IA' }).click();
+    await label('Pergunta').fill('Qual é a situação atual do processo?');
+    await page.getByRole('button', { name: 'Perguntar', exact: true }).click();
+    await page.getByText(/não configurad|indisponível/i).first().waitFor();
+  });
+  await step('Encerramento mostra checklist com pendências', async () => {
+    await page.getByRole('button', { name: 'Encerrar' }).first().click();
+    await page.getByText('Checklist de encerramento').waitFor();
+    await page.getByRole('dialog').getByText('Prazos').first().waitFor();
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click();
+  });
+  await step('Relatório de processos gerado na tela', async () => {
+    await page.goto(`${BASE}/relatorios`);
+    await page.getByRole('button', { name: 'Gerar' }).click();
+    await page.getByText(/^Linhas \(/).waitFor();
+  });
+  await step('Configurações da fase 5 carregam', async () => {
+    for (const [path, text] of [['ia', 'Inteligência artificial'], ['lgpd', 'Privacidade e LGPD'], ['plano', 'Plano e consumo'], ['automacoes', 'Automações'], ['api', 'API e webhooks'], ['saude', 'Saúde do sistema'], ['encerramento', 'Checklist de encerramento']]) {
+      await page.goto(`${BASE}/configuracoes/${path}`);
+      await page.getByRole('heading', { name: text, exact: true }).waitFor();
+    }
+    await page.goto(`${BASE}/configuracoes/lgpd`);
+    await page.getByText('Anthropic (Claude API)').waitFor();
+  });
 } finally {
   for (const [s, n] of steps) console.log(`${s === 'ok' ? '✓' : '✗'} ${n}`);
   if (errors.length) console.log('Erros no console:\n' + errors.join('\n'));

@@ -132,7 +132,7 @@ function Messages() {
   return (
     <Card title="Mensagens com o cliente">
       <div className="max-w-md"><ContactPicker label="Cliente" value={contactId} onChange={(id) => setContactId(id)} /></div>
-      {contactId && (t.loading ? <Loading /> : t.error ? <ErrorBox error={t.error} /> : (
+      {contactId && (t.loading || (!t.data && !t.error) ? <Loading /> : t.error ? <ErrorBox error={t.error} /> : (
         <div className="mt-4 space-y-4">
           <p className="text-xs text-slate-500">Portal: {ch.portal ? 'disponível' : 'cliente sem conta ativa'} · E-mail: {ch.email ? 'disponível' : 'indisponível (sem e-mail, sem base legal registrada ou cliente pediu para não receber)'}</p>
           {!t.data.rows.length ? <Empty title="Nenhuma mensagem" /> : (

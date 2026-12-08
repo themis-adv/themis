@@ -9,6 +9,13 @@ import { api, fmtDate, label } from '@/lib/api';
 
 const iso = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 const firstOfMonth = () => { const d = new Date(); return iso(new Date(d.getFullYear(), d.getMonth(), 1)); };
+const cell = (v: unknown) => {
+  if (v == null || v === '') return '—';
+  const t = String(v);
+  if (/^-?\d+\.\d{2}$/.test(t)) return Number(t).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t.split('-').reverse().join('/');
+  return t;
+};
 const FORMATS = [{ value: 'xlsx', label: 'Excel (XLSX)' }, { value: 'csv', label: 'CSV' }, { value: 'pdf', label: 'PDF' }];
 
 function Run({ reports }: { reports: any[] }) {
@@ -45,15 +52,15 @@ function Run({ reports }: { reports: any[] }) {
       </Card>
       {res && <>
         <Card title={`${res.title} · ${fmtDate(res.period.from)} a ${fmtDate(res.period.to)}`}>
-          <dl className="grid gap-3 sm:grid-cols-3">{res.summary.map((s: any) => <div key={s.label} className="rounded-lg border border-slate-200 p-3"><dt className="text-xs text-slate-500">{s.label}</dt><dd className="text-lg font-semibold">{s.value}</dd></div>)}</dl>
+          <dl className="grid gap-3 sm:grid-cols-3">{res.summary.map((s: any) => <div key={s.label} className="rounded-lg border border-slate-200 p-3"><dt className="text-xs text-slate-500">{s.label}</dt><dd className="text-lg font-semibold">{cell(s.value)}</dd></div>)}</dl>
           {res.notes.length > 0 && <ul className="mt-3 list-disc pl-5 text-xs text-slate-500">{res.notes.map((n: string) => <li key={n}>{n}</li>)}</ul>}
         </Card>
         {res.groups.map((g: any) => (
-          <Card key={g.title} title={g.title}>{!g.rows.length ? <p className="text-sm text-slate-500">Sem dados.</p> : <Table head={['', 'Valor', '']}>{g.rows.map((r: any, i: number) => <tr key={i}><td>{label(r.label)}</td><td>{r.value}</td><td className="text-xs text-slate-500">{r.extra}</td></tr>)}</Table>}</Card>
+          <Card key={g.title} title={g.title}>{!g.rows.length ? <p className="text-sm text-slate-500">Sem dados.</p> : <Table head={['', 'Valor', '']}>{g.rows.map((r: any, i: number) => <tr key={i}><td>{label(r.label)}</td><td>{cell(r.value)}</td><td className="text-xs text-slate-500">{r.extra}</td></tr>)}</Table>}</Card>
         ))}
         <Card title={`Linhas (${res.rows.length})`}>
           {!res.rows.length ? <Empty title="Nenhum registro no período" /> : (
-            <div className="overflow-x-auto"><Table head={res.columns.map((c: any) => c.label)}>{res.rows.slice(0, 500).map((r: any, i: number) => <tr key={i}>{res.columns.map((c: any) => <td key={c.key}>{r[c.key] ?? '—'}</td>)}</tr>)}</Table></div>
+            <div className="overflow-x-auto"><Table head={res.columns.map((c: any) => c.label)}>{res.rows.slice(0, 500).map((r: any, i: number) => <tr key={i}>{res.columns.map((c: any) => <td key={c.key}>{cell(r[c.key])}</td>)}</tr>)}</Table></div>
           )}
           {res.rows.length > 500 && <p className="mt-2 text-xs text-slate-500">Mostrando 500 linhas; exporte para ver todas.</p>}
         </Card>
