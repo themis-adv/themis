@@ -13,7 +13,14 @@ export class IntegrationsController {
   @Get() @Perm('integracoes', 'view')
   async catalog(@Auth() a: OrgContext) {
     const configured = this.processes.datajud.configured;
-    const last = await this.db.tenant(a, (tx) => tx.connectorRun.findFirst({ where: { connector: 'datajud', status: 'ok' }, orderBy: { startedAt: 'desc' } }));
+    const [last, creds] = await Promise.all([
+      this.db.tenant(a, (tx) => tx.connectorRun.findFirst({ where: { connector: 'datajud', status: 'ok' }, orderBy: { startedAt: 'desc' } })),
+      this.db.tenant(a, (tx) => tx.providerCredential.findMany({ where: { revokedAt: null }, select: { provider: true, environment: true, status: true, lastCheckAt: true } })),
+    ]);
+    const prov = (p: string) => {
+      const c = creds.find((x) => x.provider === p);
+      return c ? { status: c.status === 'ativo' ? 'disponivel' : 'erro', environment: c.environment, lastCheckedAt: c.lastCheckAt } : { status: 'nao_configurado' };
+    };
     return {
       connectors: [
         {
@@ -34,6 +41,10 @@ export class IntegrationsController {
         { key: 'ia', name: 'IA — triagem de publicações (Claude API)', status: process.env.ANTHROPIC_API_KEY && process.env.AI_ENABLED !== '0' ? 'disponivel' : 'nao_configurado', scope: 'Resumo, providências e prazos sugeridos a partir do texto original; datas sempre pelo motor de prazos; toda sugestão exige aceite humano. Requer ANTHROPIC_API_KEY.' },
         { key: 'ics', name: 'Exportação de agenda (iCalendar)', status: 'disponivel', scope: 'Link pessoal somente-leitura para Google Agenda, Outlook ou Apple. Alterações feitas lá não voltam para o THEMIS.' },
         { key: 'calendarios', name: 'Sincronização bidirecional Google/Outlook', status: 'planejado', scope: 'Exige OAuth com Google/Microsoft; ainda não implementado.' },
+        { key: 'zapsign', name: 'Assinatura eletrônica — ZapSign', ...prov('zapsign'), scope: 'Envio de contratos aprovados para assinatura simples ou avançada (token por e-mail), status pelo webhook com reconsulta na API e PDF assinado arquivado com hash. Assinatura qualificada (ICP-Brasil) não é feita pelo THEMIS: registre o PDF assinado manualmente. Conecte a conta em Configurações › Integrações. Integração testada contra servidor simulado; não verificada ao vivo neste ambiente.' },
+        { key: 'asaas', name: 'Cobrança — Asaas (boleto, Pix, cartão)', ...prov('asaas'), scope: 'Emissão de cobranças a partir de lançamentos a receber; baixa só quando o Asaas confirma (webhook autenticado + reconsulta). Estorno e cancelamento passam pelo provedor. Não emite nota fiscal. Integração testada contra servidor simulado; não verificada ao vivo neste ambiente.' },
+        { key: 'antivirus', name: 'Antivírus de arquivos (ClamAV)', status: process.env.CLAMAV_HOST ? 'disponivel' : 'nao_configurado', scope: 'Verificação de todo arquivo enviado (inclusive pelo cliente em link compartilhado). Sem ClamAV configurado (CLAMAV_HOST), os arquivos são aceitos e marcados como "não verificado".' },
+        { key: 'google_drive', name: 'Google Drive', status: 'planejado', scope: 'Importação e vínculo de arquivos do Drive ainda não implementados (exige OAuth com Google).' },
         { key: 'email', name: 'E-mail (SMTP)', status: process.env.SMTP_HOST ? 'disponivel' : 'nao_configurado', scope: 'Confirmação de conta, convites, recuperação de senha.' },
       ],
     };

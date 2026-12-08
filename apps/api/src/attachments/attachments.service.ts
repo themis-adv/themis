@@ -6,9 +6,9 @@ import { Action, can, Module } from '../common/permissions';
 import { linkedScope } from '../common/scope';
 import { getFile, putFile, Upload, validateUpload } from './storage';
 
-export const ENTITY_TYPES = ['task', 'deadline', 'publication', 'event'] as const;
+export const ENTITY_TYPES = ['task', 'deadline', 'publication', 'event', 'fin_entry'] as const;
 export type EntityType = (typeof ENTITY_TYPES)[number];
-const MODULE: Record<EntityType, Module> = { task: 'tarefas', deadline: 'prazos', publication: 'publicacoes', event: 'agenda' };
+const MODULE: Record<EntityType, Module> = { task: 'tarefas', deadline: 'prazos', publication: 'publicacoes', event: 'agenda', fin_entry: 'financeiro' };
 
 @Injectable()
 export class AttachmentsService {
@@ -23,6 +23,7 @@ export class AttachmentsService {
       type === 'task' ? await tx.task.findFirst({ where, select: { id: true } })
       : type === 'deadline' ? await tx.deadline.findFirst({ where, select: { id: true } })
       : type === 'publication' ? await tx.publication.findFirst({ where, select: { id: true } })
+      : type === 'fin_entry' ? await tx.finEntry.findFirst({ where, select: { id: true } })
       : await tx.event.findFirst({ where, select: { id: true } });
     if (!found) throw new NotFoundException('Registro não encontrado');
   }

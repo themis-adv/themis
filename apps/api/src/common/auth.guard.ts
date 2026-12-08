@@ -1,7 +1,7 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
-import { ALLOW_MFA_PENDING, AuthContext, NO_ORG, PERM, PUBLIC } from './auth-context';
+import { ALLOW_MFA_PENDING, AuthContext, NO_ORG, PERM, PUBLIC, WEBHOOK } from './auth-context';
 import { sha256 } from './crypto';
 import { DbService } from './db.service';
 import { can, PermissionMap } from './permissions';
@@ -17,6 +17,7 @@ export class AuthGuard implements CanActivate {
     const meta = <T>(k: string) => this.reflector.getAllAndOverride<T>(k, [ctx.getHandler(), ctx.getClass()]);
     const req = ctx.switchToHttp().getRequest<Request & { auth?: AuthContext }>();
 
+    if (meta<boolean>(WEBHOOK)) return true;
     // Proteção CSRF: mutações exigem cabeçalho customizado (não enviável cross-site sem CORS).
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers['x-themis-csrf'] !== '1') {
       throw new ForbiddenException('Cabeçalho CSRF ausente');

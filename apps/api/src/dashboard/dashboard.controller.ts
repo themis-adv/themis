@@ -8,6 +8,7 @@ import { parse } from '../common/validation';
 import { visibleCases, visibleProcesses } from '../common/visibility';
 import { linkedScope } from '../common/scope';
 import { DeadlinesService } from '../deadlines/deadlines.service';
+import { DocumentsService } from '../documents/documents.service';
 
 const DEADLINE_SEV: Record<string, Severity> = { vencido: 'critico', critico: 'critico', urgente: 'urgente', atencao: 'atencao' };
 const TASK_OPEN = { notIn: ['concluida', 'cancelada'] };
@@ -17,7 +18,7 @@ type Severity = 'critico' | 'urgente' | 'atencao' | 'info';
 
 @Controller()
 export class DashboardController {
-  constructor(private db: DbService, private deadlines: DeadlinesService) {}
+  constructor(private db: DbService, private deadlines: DeadlinesService, private documents: DocumentsService) {}
 
   /** Dashboard por papel (02.01): cards só aparecem com permissão; números vêm de consultas reais. */
   @Get('dashboard') @Perm('dashboard', 'view')
@@ -86,13 +87,39 @@ export class DashboardController {
       if (can(a.permissions, 'contatos', 'view')) {
         cards.clientes = { total: await tx.contact.count({ where: { isClient: true, mergedIntoId: null } }), link: '/contatos?isClient=true' };
       }
-      return {
-        generatedAt: now,
-        cards,
-        unavailable: [
-          ...(can(a.permissions, 'financeiro', 'view') ? [{ key: 'financeiro', label: 'Financeiro', phase: 4 }] : []),
-        ],
-      };
+      if (can(a.permissions, 'documentos', 'view')) {
+        const w = await this.documents.scope(tx, a);
+        const [minutasEmRevisao, enviadosPeloCliente] = await Promise.all([
+          tx.document.count({ where: { AND: [w, { kind: 'minuta', reviewStatus: 'em_revisao', status: 'ativo' }] } }),
+          tx.document.count({ where: { AND: [w, { source: 'cliente', status: 'ativo', createdAt: { gte: new Date(now.getTime() - 7 * 86_400_000) } }] } }),
+        ]);
+        cards.documentos = { minutasEmRevisao, enviadosPeloCliente7d: enviadosPeloCliente, link: '/documentos' };
+      }
+      if (can(a.permissions, 'contratos', 'view')) {
+        const w = (await linkedScope(tx, a)) as object;
+        const groups = await tx.contract.groupBy({ by: ['status'], where: w, _count: true });
+        cards.contratos = { porStatus: Object.fromEntries(groups.map((g) => [g.status, g._count])), link: '/contratos' };
+      }
+      if (can(a.permissions, 'financeiro', 'view')) {
+        const w = (await linkedScope(tx, a)) as object;
+        const open = { status: { in: ['previsto', 'parcial'] } };
+        const today = new Date(now.toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }));
+        const in30 = new Date(today.getTime() + 30 * 86_400_000);
+        const sum = async (where: object) => (await tx.finEntry.aggregate({ where: { AND: [w, open, where] }, _sum: { amount: true }, _count: true }));
+        const [recVencido, rec30, pag7] = await Promise.all([
+          sum({ type: 'receita', dueDate: { lt: today } }),
+          sum({ type: 'receita', dueDate: { gte: today, lte: in30 } }),
+          sum({ type: 'despesa', dueDate: { lte: new Date(today.getTime() + 7 * 86_400_000) } }),
+        ]);
+        const money = (x: { _sum: { amount: unknown }; _count: number }) => ({ total: x._sum.amount ? String(x._sum.amount) : '0.00', count: x._count });
+        cards.financeiro = { receberVencido: money(recVencido), receber30d: money(rec30), pagar7d: money(pag7), link: '/financeiro' };
+      }
+      if (can(a.permissions, 'timesheet', 'approve')) {
+        const all = ['admin', 'gestor', 'financeiro'].includes(a.roleKey ?? '');
+        const team = all ? null : (await tx.teamMember.findMany({ where: { teamId: { in: a.teamIds } }, select: { userId: true } })).map((m) => m.userId);
+        cards.timesheet = { aguardandoAprovacao: await tx.timeEntry.count({ where: { status: 'enviado', userId: team ? { in: team, not: a.userId } : { not: a.userId } } }), link: '/financeiro/horas?status=enviado' };
+      }
+      return { generatedAt: now, cards, unavailable: [] };
     });
   }
 

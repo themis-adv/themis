@@ -20,6 +20,7 @@ export interface ContactInput {
   notes?: string | null;
   isClient?: boolean;
   birthdayReminder?: boolean;
+  billingOptOut?: boolean;
   consentNotes?: string | null;
 }
 
