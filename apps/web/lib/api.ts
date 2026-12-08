@@ -64,8 +64,29 @@ export const LABELS: Record<string, string> = {
   desativado: 'Desativado', baixa: 'Baixa', normal: 'Normal', alta: 'Alta', urgente: 'Urgente',
   procedente: 'Procedente', parcialmente_procedente: 'Parcialmente procedente', improcedente: 'Improcedente', acordo: 'Acordo', extinto_sem_merito: 'Extinto sem mérito', desistencia: 'Desistência',
   exito: 'Êxito', parcial: 'Êxito parcial', sem_exito: 'Sem êxito', nao_aplicavel: 'Não se aplica', ok: 'OK', erro: 'Erro', ignorado: 'Ignorado', disponivel: 'Disponível', nao_configurado: 'Não configurado', planejado: 'Planejado',
+  em_minuta: 'Em minuta', em_revisao: 'Em revisão', aprovado: 'Aprovado', protocolado: 'Protocolado', cumprido: 'Cumprido',
+  recebida: 'Recebida', em_analise: 'Em análise', em_tratamento: 'Em tratamento', tratada: 'Tratada',
+  djen: 'DJEN', domicilio: 'Domicílio Eletrônico', manual: 'Manual',
+  nova: 'Nova', duplicada: 'Duplicada', retificacao: 'Retificação', republicacao: 'Republicação',
+  nao_vinculada: 'Sem vínculo', sugerida: 'Vínculo sugerido', ambigua: 'Vínculo ambíguo', vinculada: 'Vinculada',
+  a_fazer: 'A fazer', concluida: 'Concluída', cancelada: 'Cancelada',
+  vencido: 'Vencido', critico: 'Crítico', atencao: 'Atenção', baixo: 'Baixo', alto: 'Alto',
+  cpc: 'CPC (dias úteis)', clt: 'CLT (dias úteis)', jec: 'Juizados (dias úteis)', cpp: 'CPP (dias corridos)', corridos: 'Dias corridos',
+  disponibilizacao_dje: 'Disponibilização no DJe', publicacao: 'Publicação', intimacao: 'Intimação', data_inicio: 'Data de início',
+  audiencia: 'Audiência', pericia: 'Perícia', reuniao: 'Reunião', compromisso: 'Compromisso', redesignado: 'Redesignado',
+  provisorio: 'Provisório', definitivo: 'Definitivo', aprovado_cal: 'Aprovado', revogado: 'Revogado',
+  feriado: 'Feriado', suspensao_prazos: 'Suspensão de prazos', expediente_encerrado: 'Expediente encerrado', calendario_conferido: 'Calendário conferido',
+  tribunal: 'Tribunal', comarca: 'Comarca', nacional_extra: 'Nacional (extra)',
   recurso: 'Recurso', incidente: 'Incidente', apenso: 'Apenso', dependente: 'Dependente', conexo: 'Conexo',
 };
 export const label = (k?: string | null) => (k ? LABELS[k] ?? k : '—');
 
 export const MONITOR_TONE: Record<string, 'neutral' | 'green' | 'critico' | 'atencao'> = { ativo: 'green', falha: 'critico', pausado: 'atencao', nao_monitorado: 'neutral', pendente: 'atencao', nao_suportado: 'neutral' };
+
+export const URGENCY_TONE: Record<string, 'critico' | 'urgente' | 'atencao' | 'neutral'> = { vencido: 'critico', critico: 'critico', urgente: 'urgente', atencao: 'atencao', normal: 'neutral' };
+/** AAAA-MM-DD -> DD/MM/AAAA sem conversão de fuso. */
+export const fmtIso = (s?: string | null) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : '—');
+export const todayIso = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+/** datetime-local (horário de Brasília) -> ISO com offset. */
+export const localToIso = (v: string) => (v ? `${v}:00-03:00` : null);
+export const isoToLocal = (v?: string | null) => (v ? new Date(v).toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' }).slice(0, 16).replace(' ', 'T') : '');

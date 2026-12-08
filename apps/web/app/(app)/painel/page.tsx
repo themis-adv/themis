@@ -34,13 +34,17 @@ export default function Dashboard() {
         {c.processos && <Stat label="Monitorados" value={c.processos.monitorados} href="/processos?monitoring=ativo" hint={c.processos.falhasMonitoramento ? `${c.processos.falhasMonitoramento} com falha` : 'Sem falhas'} />}
         {c.casos && <Stat label="Casos em andamento" value={(c.casos.porStatus.aberto ?? 0) + (c.casos.porStatus.em_andamento ?? 0)} href="/casos" hint={`${c.casos.meus} seus`} />}
         {c.crm && <Stat label="Leads em aberto" value={c.crm.leadsAbertos} href="/crm" hint={`${c.crm.atendimentosProximos7d} atendimento(s) em 7 dias`} />}
+        {c.prazos && <Stat label="Prazos vencidos ou críticos" value={c.prazos.vencidos + c.prazos.criticos} href="/prazos?open=true" hint={`${c.prazos.urgentes} urgente(s) · ${c.prazos.naoValidados} sem validação`} />}
+        {c.publicacoes && <Stat label="Publicações não tratadas" value={c.publicacoes.naoTratadas} href="/publicacoes?pending=true" hint={`${c.publicacoes.naoLidas} não lida(s) · ${c.publicacoes.vinculoPendente} sem processo`} />}
+        {c.tarefas && <Stat label="Minhas tarefas abertas" value={c.tarefas.minhas} href="/tarefas?view=minhas" hint={`${c.tarefas.atrasadas} atrasada(s) · ${c.tarefas.aguardandoMinhaRevisao} p/ revisar`} />}
+        {c.agenda && <Stat label="Compromissos em 7 dias" value={c.agenda.proximos7d} href="/agenda" hint={`${c.agenda.audiencias7d} audiência(s)`} />}
         {c.clientes && <Stat label="Clientes" value={c.clientes.total} href="/contatos?isClient=true" />}
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card title="Central de urgências" className="lg:col-span-2">
           {u.loading ? <Loading /> : u.error ? <ErrorBox error={u.error} /> : !u.data.items.length ? (
-            <Empty title="Nada exige ação agora">Itens aparecem aqui quando uma integração falha, um atendimento se aproxima ou uma ação de lead atrasa.</Empty>
+            <Empty title="Nada exige ação agora">Itens aparecem aqui quando um prazo se aproxima, uma publicação aguarda tratamento, uma tarefa atrasa, uma audiência se aproxima ou uma integração falha.</Empty>
           ) : (
             <ul className="divide-y divide-slate-100 dark:divide-slate-800">
               {u.data.items.map((i: any, idx: number) => (
@@ -55,7 +59,7 @@ export default function Dashboard() {
               ))}
             </ul>
           )}
-          {u.data?.notCovered && <p className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-500">Ainda não monitorado nesta fase: {u.data.notCovered.join('; ')}.</p>}
+          {u.data?.notCovered?.length > 0 && <p className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-500">Ainda não monitorado nesta fase: {u.data.notCovered.join('; ')}.</p>}
         </Card>
         <div className="space-y-6">
           {pending.length > 0 && (
@@ -70,12 +74,13 @@ export default function Dashboard() {
               </ul>
             </Card>
           )}
-          <Card title="Módulos das próximas fases">
-            <ul className="space-y-2 text-sm">
-              {d.data.unavailable.map((m: any) => <li key={m.key} className="flex justify-between"><span>{m.label}</span><Badge>Fase {m.phase}</Badge></li>)}
-            </ul>
-            <p className="mt-3 text-xs text-slate-500">Os cards desses módulos ficam ocultos até existirem dados reais.</p>
-          </Card>
+          {d.data.unavailable.length > 0 && (
+            <Card title="Módulos das próximas fases">
+              <ul className="space-y-2 text-sm">
+                {d.data.unavailable.map((m: any) => <li key={m.key} className="flex justify-between"><span>{m.label}</span><Badge>Fase {m.phase}</Badge></li>)}
+              </ul>
+            </Card>
+          )}
           {c.casos && (
             <Card title="Casos por status">
               <ul className="space-y-1 text-sm">

@@ -1,7 +1,7 @@
 'use client';
 
 import clsx from 'clsx';
-import { Bell, Briefcase, Building2, ChevronDown, FolderKanban, Gavel, LayoutDashboard, LogOut, Plug, Plus, Search, Settings, ShieldCheck, User, Users } from 'lucide-react';
+import { Bell, Briefcase, CalendarDays, CalendarRange, ClipboardList, Hourglass, Newspaper, BadgeCheck, Building2, ChevronDown, FolderKanban, Gavel, LayoutDashboard, LogOut, Plug, Plus, Search, Settings, ShieldCheck, User, Users } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
@@ -15,12 +15,18 @@ const NAV: { href: string; label: string; icon: any; module: Module }[] = [
   { href: '/crm', label: 'CRM e atendimentos', icon: Briefcase, module: 'crm' },
   { href: '/casos', label: 'Casos', icon: FolderKanban, module: 'casos' },
   { href: '/processos', label: 'Processos', icon: Gavel, module: 'processos' },
+  { href: '/publicacoes', label: 'Publicações', icon: Newspaper, module: 'publicacoes' },
+  { href: '/prazos', label: 'Prazos', icon: Hourglass, module: 'prazos' },
+  { href: '/tarefas', label: 'Tarefas', icon: ClipboardList, module: 'tarefas' },
+  { href: '/agenda', label: 'Agenda', icon: CalendarDays, module: 'agenda' },
 ];
 const ADMIN: { href: string; label: string; icon: any; module: Module }[] = [
   { href: '/configuracoes/escritorio', label: 'Escritório', icon: Building2, module: 'configuracoes' },
   { href: '/configuracoes/membros', label: 'Membros e equipes', icon: Users, module: 'equipe' },
   { href: '/configuracoes/perfis', label: 'Perfis de acesso', icon: ShieldCheck, module: 'papeis' },
   { href: '/configuracoes/integracoes', label: 'Integrações', icon: Plug, module: 'integracoes' },
+  { href: '/configuracoes/oabs', label: 'OABs monitoradas', icon: BadgeCheck, module: 'configuracoes' },
+  { href: '/configuracoes/calendario', label: 'Calendário forense', icon: CalendarRange, module: 'prazos' },
   { href: '/configuracoes/auditoria', label: 'Auditoria', icon: Settings, module: 'auditoria' },
 ];
 
@@ -64,7 +70,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </>
           )}
         </nav>
-        <p className="px-5 py-4 text-[11px] text-slate-500">Fase 1 · fundação e núcleo</p>
+        <p className="px-5 py-4 text-[11px] text-slate-500">Fase 3 · prazos, publicações e agenda</p>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar onSearch={() => setSearchOpen(true)} />
@@ -92,7 +98,10 @@ function TopBar({ onSearch }: { onSearch: () => void }) {
           {can('crm', 'create') && <MenuLink href="/crm/atendimentos?novo=1">Atendimento</MenuLink>}
           {can('casos', 'create') && <MenuLink href="/casos/novo">Caso</MenuLink>}
           {can('processos', 'create') && <MenuLink href="/processos/novo">Processo</MenuLink>}
-          <p className="px-3 py-2 text-xs text-slate-500">Prazo, tarefa e documento: fases 3 e 4</p>
+          {can('prazos', 'create') && <MenuLink href="/prazos/novo">Prazo</MenuLink>}
+          {can('tarefas', 'create') && <MenuLink href="/tarefas?nova=1">Tarefa</MenuLink>}
+          {can('agenda', 'create') && <MenuLink href="/agenda?novo=1">Compromisso</MenuLink>}
+          {can('publicacoes', 'create') && <MenuLink href="/publicacoes?nova=1">Publicação (manual)</MenuLink>}
         </Menu>
         <Notifications />
         <Menu label={<><User className="h-4 w-4" aria-hidden /><span className="hidden max-w-[10rem] truncate sm:inline">{me!.user.name}</span><ChevronDown className="h-3 w-3" aria-hidden /></>}>

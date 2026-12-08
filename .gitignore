@@ -10,3 +10,4 @@ coverage
 storage/
 !.env.docker.example
 *.bundle
+*.tsbuildinfo
