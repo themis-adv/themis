@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AttachmentsController } from './attachments/attachments.controller';
+import { AttachmentsService } from './attachments/attachments.service';
 import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
 import { CasesController } from './cases/cases.controller';
@@ -12,6 +14,9 @@ import { ContactsService } from './contacts/contacts.service';
 import { CrmController } from './crm/crm.controller';
 import { CrmService } from './crm/crm.service';
 import { DashboardController } from './dashboard/dashboard.controller';
+import { CalendarService } from './deadlines/calendar.service';
+import { DeadlinesController } from './deadlines/deadlines.controller';
+import { DeadlinesService } from './deadlines/deadlines.service';
 import { HealthController } from './health.controller';
 import { IntegrationsController } from './integrations/integrations.controller';
 import { MonitoringWorker } from './integrations/monitoring.worker';
@@ -28,10 +33,10 @@ import { ProcessesService } from './processes/processes.service';
   ],
   controllers: [
     HealthController, AuthController, OrgController, NotificationsController, ContactsController, CrmController,
-    CasesController, ProcessesController, IntegrationsController, DashboardController,
+    CasesController, ProcessesController, IntegrationsController, DashboardController, AttachmentsController, DeadlinesController,
   ],
   providers: [
-    AuthService, OrgService, ContactsService, CrmService, CasesService, ProcessesService, MonitoringWorker,
+    AuthService, OrgService, ContactsService, CrmService, CasesService, ProcessesService, MonitoringWorker, AttachmentsService, DeadlinesService, CalendarService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
   ],

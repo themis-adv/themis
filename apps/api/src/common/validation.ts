@@ -26,3 +26,5 @@ export const pageSchema = z.object({
 });
 
 export const normalizeEmail = (e: string) => e.trim().toLowerCase();
+/** Booleano vindo de query string ("true"/"false"/"1"/"0"). */
+export const qbool = z.enum(['true', 'false', '1', '0']).transform((v) => v === 'true' || v === '1');
