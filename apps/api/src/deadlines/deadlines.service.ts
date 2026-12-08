@@ -83,6 +83,13 @@ export class DeadlinesService {
     };
   }
 
+  /** Prazos abertos visíveis ao usuário, com urgência — usado pelo painel (02.01/02.02). */
+  async openViews(tx: Tx, a: OrgContext) {
+    const c = await this.ctx(tx, a.orgId);
+    const rows = await tx.deadline.findMany({ where: { AND: [await linkedScope(tx, a), { status: { notIn: [...CLOSED, 'protocolado'] } }] }, take: 500 });
+    return rows.map((x) => this.view(x, c.rules, c.cal, c.today));
+  }
+
   private async ctx(tx: Tx, orgId: string) {
     const org = await tx.organization.findUnique({ where: { id: orgId }, select: { urgencyRules: true } });
     return { rules: rulesOf(org?.urgencyRules), cal: await approvedCalendar(tx), today: todayIso() };

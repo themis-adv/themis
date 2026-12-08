@@ -26,6 +26,8 @@ import { RecurrenceWorker } from './tasks/recurrence.worker';
 import { TasksController } from './tasks/tasks.controller';
 import { TasksService } from './tasks/tasks.service';
 import { WorkflowsService } from './tasks/workflows.service';
+import { AiController } from './ai/ai.controller';
+import { AiService } from './ai/ai.service';
 import { HealthController } from './health.controller';
 import { IntegrationsController } from './integrations/integrations.controller';
 import { MonitoringWorker } from './integrations/monitoring.worker';
@@ -42,10 +44,10 @@ import { ProcessesService } from './processes/processes.service';
   ],
   controllers: [
     HealthController, AuthController, OrgController, NotificationsController, ContactsController, CrmController,
-    CasesController, ProcessesController, IntegrationsController, DashboardController, AttachmentsController, DeadlinesController, PublicationsController, TasksController, AgendaController,
+    CasesController, ProcessesController, IntegrationsController, DashboardController, AttachmentsController, DeadlinesController, PublicationsController, TasksController, AgendaController, AiController,
   ],
   providers: [
-    AuthService, OrgService, ContactsService, CrmService, CasesService, ProcessesService, MonitoringWorker, AttachmentsService, DeadlinesService, CalendarService, PublicationsService, PublicationsWorker, TasksService, WorkflowsService, RecurrenceWorker, AgendaService,
+    AuthService, OrgService, ContactsService, CrmService, CasesService, ProcessesService, MonitoringWorker, AttachmentsService, DeadlinesService, CalendarService, PublicationsService, PublicationsWorker, TasksService, WorkflowsService, RecurrenceWorker, AgendaService, AiService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
