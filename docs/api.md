@@ -206,3 +206,115 @@ Tabela gerada a partir dos controladores (`apps/api/src/**/*.controller.ts`).
 | POST | `/api/processes/{id}/sync` | perm processos:edit | `sync` |
 | POST | `/api/processes/{id}/close` | perm processos:approve | `close` |
 | POST | `/api/processes/{id}/reopen` | perm processos:approve | `reopen` |
+
+## Fase 3 — publicações, prazos, tarefas e agenda
+
+Regras comuns a estas rotas:
+
+- Registros ligados a processo/caso herdam a visibilidade dele: quem não vê o processo recebe `404` também para o prazo, a tarefa, a publicação, o compromisso e os anexos.
+- Datas sem hora usam `AAAA-MM-DD`; data/hora usa ISO 8601 com fuso (`2026-03-12T14:00:00-03:00`).
+- O texto original de uma publicação nunca é alterado: `PATCH /api/publications/{id}` aceita só `notes`, `risk`, `assigneeId` e `reviewerId` (`.strict()`).
+- Prazos guardam quatro datas separadas: `suggestedDate` (IA ou outra fonte), `calculatedDate` (motor), `validatedDate` (pessoa) e `internalDate`. A data fatal efetiva é a validada; sem validação, a calculada é só referência. Toda mudança grava antes uma versão em `DeadlineVersion`.
+- `POST /api/events` e `PATCH /api/events/{id}` respondem `409` com `{ message, code: 'CONFLICT', conflicts: [...] }` quando há choque de horário; reenvie com `force: true` para salvar mesmo assim (fica na auditoria).
+- `POST /api/deadlines/{id}/protocol` **registra** um protocolo feito fora do THEMIS (`performedBy: 'externo'`); exige data validada, revisão aprovada quando `requireReview`, e comprovante anexado (`receiptAttachmentId`) ou justificativa (`noReceiptReason`).
+- `POST /api/ai/publications/{id}/triage` envia o texto da publicação para a Claude API e grava a sugestão em `AiAnalysis` com `status: 'sugerida'`. Sem `ANTHROPIC_API_KEY`, responde `503`. A sugestão só muda de estado por `POST /api/ai/analyses/{id}/decision`.
+- Anexos (`/api/attachments/{type}/{id}`, `type` = `task`, `deadline`, `publication`, `event`): `multipart/form-data` com campo `file`; PDF, PNG, JPEG, DOCX, XLSX, ODT ou TXT, conferidos pelo conteúdo (assinatura do arquivo) e pela extensão; limite `ATTACHMENT_MAX_MB`.
+
+### `deadlines`
+
+| Método | Rota | Acesso | Handler |
+|---|---|---|---|
+| GET | `/api/deadlines` | perm prazos:view | `list` |
+| POST | `/api/deadlines/preview` | perm prazos:view | `preview` |
+| GET | `/api/deadlines/{id}` | perm prazos:view | `detail` |
+| POST | `/api/deadlines` | perm prazos:create | `create` |
+| PATCH | `/api/deadlines/{id}` | perm prazos:edit | `update` |
+| POST | `/api/deadlines/{id}/validate` | perm prazos:edit | `validate` |
+| POST | `/api/deadlines/{id}/recalculate` | perm prazos:edit | `recalc` |
+| POST | `/api/deadlines/{id}/transition` | perm prazos:edit | `transition` |
+| POST | `/api/deadlines/{id}/protocol` | perm prazos:edit | `protocol` |
+| GET | `/api/calendar` | perm prazos:view | `calList` |
+| POST | `/api/calendar` | perm configuracoes:edit | `calCreate` |
+| POST | `/api/calendar/import` | perm configuracoes:edit | `calImport` |
+| POST | `/api/calendar/suggest` | perm configuracoes:edit | `calSuggest` |
+| PATCH | `/api/calendar/{id}` | perm configuracoes:edit | `calUpdate` |
+| DELETE | `/api/calendar/{id}` | perm configuracoes:edit | `calDelete` |
+| POST | `/api/calendar/approve` | perm prazos:approve + configuracoes:edit | `calApprove` |
+| POST | `/api/calendar/{id}/revoke` | perm prazos:approve + configuracoes:edit | `calRevoke` |
+
+### `publications`
+
+| Método | Rota | Acesso | Handler |
+|---|---|---|---|
+| GET | `/api/oabs` | perm publicacoes:view | `oabs` |
+| POST | `/api/oabs` | perm configuracoes:edit | `createOab` |
+| PATCH | `/api/oabs/{id}` | perm configuracoes:edit | `updateOab` |
+| POST | `/api/oabs/{id}/capture` | perm publicacoes:create | `capture` |
+| GET | `/api/publications` | perm publicacoes:view | `list` |
+| GET | `/api/publications/process-search` | perm publicacoes:view | `processSearch` |
+| GET | `/api/publications/{id}` | perm publicacoes:view | `detail` |
+| POST | `/api/publications` | perm publicacoes:create | `create` |
+| POST | `/api/publications/{id}/read` | perm publicacoes:view | `read` |
+| PATCH | `/api/publications/{id}` | perm publicacoes:edit | `update` |
+| POST | `/api/publications/{id}/link` | perm publicacoes:edit | `link` |
+| POST | `/api/publications/{id}/relation` | perm publicacoes:edit | `relation` |
+| POST | `/api/publications/{id}/status` | perm publicacoes:edit | `status` |
+
+### `ai`
+
+| Método | Rota | Acesso | Handler |
+|---|---|---|---|
+| GET | `/api/ai/status` | perm publicacoes:view | `status` |
+| POST | `/api/ai/publications/{id}/triage` | perm publicacoes:edit, limite 20/min | `triage` |
+| POST | `/api/ai/analyses/{id}/decision` | perm publicacoes:edit | `decide` |
+
+### `tasks`
+
+| Método | Rota | Acesso | Handler |
+|---|---|---|---|
+| GET | `/api/tasks` | perm tarefas:view | `list` |
+| GET | `/api/tasks/workload` | perm tarefas:view | `workload` |
+| GET | `/api/tasks/recurrences` | perm tarefas:view | `recurrences` |
+| POST | `/api/tasks/recurrences` | perm tarefas:create | `createRecurrence` |
+| POST | `/api/tasks/recurrences/{id}/active` | perm tarefas:edit | `recurrenceActive` |
+| GET | `/api/workflows` | perm tarefas:view | `workflows` |
+| GET | `/api/workflows/runs` | perm tarefas:view | `runs` |
+| GET | `/api/workflows/{id}` | perm tarefas:view | `workflow` |
+| POST | `/api/workflows` | perm tarefas:approve | `saveWorkflow` |
+| POST | `/api/workflows/{id}/start` | perm tarefas:create | `start` |
+| GET | `/api/tasks/{id}` | perm tarefas:view | `detail` |
+| POST | `/api/tasks` | perm tarefas:create | `create` |
+| PATCH | `/api/tasks/{id}` | perm tarefas:edit | `update` |
+| POST | `/api/tasks/{id}/reassign` | perm tarefas:edit | `reassign` |
+| POST | `/api/tasks/{id}/accept` | perm tarefas:view | `accept` |
+| POST | `/api/tasks/{id}/move` | perm tarefas:edit | `move` |
+| POST | `/api/tasks/{id}/review` | perm tarefas:view | `review` |
+| POST | `/api/tasks/{id}/checklist` | perm tarefas:edit | `addItem` |
+| PATCH | `/api/tasks/{id}/checklist/{itemId}` | perm tarefas:edit | `updateItem` |
+| DELETE | `/api/tasks/{id}/checklist/{itemId}` | perm tarefas:edit | `removeItem` |
+| POST | `/api/tasks/{id}/comments` | perm tarefas:view | `comment` |
+
+### `agenda`
+
+| Método | Rota | Acesso | Handler |
+|---|---|---|---|
+| GET | `/api/events` | perm agenda:view | `list` |
+| GET | `/api/events/feed` | perm agenda:view | `feedStatus` |
+| POST | `/api/events/feed` | perm agenda:view | `createFeed` |
+| DELETE | `/api/events/feed` | perm agenda:view | `revokeFeed` |
+| GET | `/api/events/{id}` | perm agenda:view | `detail` |
+| POST | `/api/events` | perm agenda:create | `create` |
+| PATCH | `/api/events/{id}` | perm agenda:edit | `update` |
+| POST | `/api/events/{id}/cancel` | perm agenda:edit | `cancel` |
+| POST | `/api/events/{id}/minutes` | perm agenda:edit | `minutes` |
+| POST | `/api/events/{id}/followups` | perm tarefas:create | `followUps` |
+| GET | `/api/ics/{token}.ics` | público por token secreto (só o hash fica no banco), limite 30/min, somente leitura | `ics` |
+
+### `attachments`
+
+| Método | Rota | Acesso | Handler |
+|---|---|---|---|
+| GET | `/api/attachments/file/{attId}` | permissão do módulo do registro | `download` |
+| GET | `/api/attachments/{type}/{id}` | permissão do módulo do registro | `list` |
+| POST | `/api/attachments/{type}/{id}` | permissão do módulo do registro | `upload` |
+

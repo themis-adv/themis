@@ -51,6 +51,16 @@ REVOKE UPDATE, DELETE, TRUNCATE ON "AuditLog" FROM themis_app;
    O mesmo filtro é usado em listas, fichas, busca global, painel e contagens; registro invisível responde `404`.
 3. **Campos sensíveis:** notas confidenciais de atendimento só para autor e administradores; alterar sigilo/acesso de processo só para responsável ou administrador.
 
+## Fase 3 — controles específicos
+
+- **Herança de visibilidade:** prazos, tarefas, publicações, compromissos e anexos ligados a processo/caso usam o mesmo filtro de visibilidade (`common/scope.ts`). Menções, participantes e responsáveis só podem ser pessoas que enxergam o processo/caso.
+- **Fluxos em modo sistema** (workers) filtram explicitamente por `organizationId` — inclusive o calendário forense —, sem depender só do RLS.
+- **Anexos:** tipo conferido pela assinatura do arquivo e pela extensão; nome aleatório no disco (`0600`); caminho protegido contra *path traversal*; download com `Content-Disposition: attachment` e `nosniff`, sempre passando pela checagem de permissão.
+- **Feed iCalendar:** token aleatório de 256 bits; só o SHA-256 fica no banco; revogável; somente leitura; detalhes de processos em segredo de justiça não aparecem no feed.
+- **IA:** o texto da publicação é tratado como dado (instrução explícita no prompt para ignorar comandos dentro dele); a pessoa é avisada de que o texto vai para a Anthropic antes de enviar; saída estruturada validada por esquema; nenhuma ação automática a partir da sugestão.
+- **Dupla revisão:** o responsável por um prazo não pode aprovar a própria peça; aprovar ou revogar o calendário forense exige `prazos:approve` **e** `configuracoes:edit`.
+- **Protocolo:** o sistema nunca declara que protocolou; apenas registra o que a pessoa informou, com autor, horário e comprovante.
+
 ## Auditoria
 
 - Cada registro guarda `prevHash` e `hash = SHA-256(JSON canônico de [prevHash, escritório, autor, ação, entidade, id, mudanças, data])`, com bloqueio consultivo por escritório para manter a ordem.

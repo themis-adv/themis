@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useMemo, useState } from 'react';
+import { ContactPicker } from '@/components/contact-picker';
 import { useMembers } from '@/components/members';
 import { ProcessSearch } from '@/components/process-search';
 import { useSession } from '@/components/session';
@@ -123,7 +124,7 @@ function EventForm({ open, prefill, event, onClose, onDone }: { open: boolean; p
   const p = prefill ?? {};
   const [v, setV] = useState(() => ({
     type: event?.type ?? p.type ?? 'audiencia', title: event?.title ?? '', startsAt: isoToLocal(event?.startsAt) || '', endsAt: isoToLocal(event?.endsAt) || '', location: event?.location ?? '', room: event?.room ?? '', link: event?.link ?? '',
-    court: event?.court ?? p.court ?? '', modality: event?.modality ?? 'presencial', agenda: event?.agenda ?? '', processId: event?.processId ?? p.processId ?? '', responsibleId: event?.responsibleId ?? me!.user.id, participantIds: (event?.participantIds ?? []) as string[], reason: '',
+    court: event?.court ?? p.court ?? '', modality: event?.modality ?? 'presencial', agenda: event?.agenda ?? '', processId: event?.processId ?? p.processId ?? '', contactId: event?.contactId ?? '', responsibleId: event?.responsibleId ?? me!.user.id, participantIds: (event?.participantIds ?? []) as string[], reason: '',
   }));
   const [conflicts, setConflicts] = useState<any[] | null>(null);
   const [err, setErr] = useState<Record<string, string>>({});
@@ -131,7 +132,7 @@ function EventForm({ open, prefill, event, onClose, onDone }: { open: boolean; p
   const submit = async (force = false) => {
     setErr({});
     const body: any = { type: v.type, title: v.title, startsAt: localToIso(v.startsAt), endsAt: localToIso(v.endsAt), location: v.location || null, room: v.room || null, link: v.link || null, court: v.court || null, modality: v.modality || null,
-      agenda: v.agenda || null, processId: v.processId || null, responsibleId: v.responsibleId, participantIds: v.participantIds, force };
+      agenda: v.agenda || null, processId: v.processId || null, contactId: v.contactId || null, responsibleId: v.responsibleId, participantIds: v.participantIds, force };
     if (!event && p.publicationId) body.publicationId = p.publicationId;
     if (event) body.reason = v.reason || null;
     try {
@@ -164,6 +165,7 @@ function EventForm({ open, prefill, event, onClose, onDone }: { open: boolean; p
         <Input label="Sala" value={v.room} onChange={set('room')} />
         <Select label="Responsável" value={v.responsibleId} onChange={set('responsibleId')} options={options} />
         {!p.publicationId && !event && <ProcessSearch label="Processo (opcional)" value={v.processId} onChange={(id) => setV({ ...v, processId: id })} />}
+        {['consulta', 'reuniao'].includes(v.type) && <ContactPicker label="Cliente / contato" value={v.contactId} onChange={(id) => setV({ ...v, contactId: id })} />}
         <div className="sm:col-span-2"><Textarea label="Pauta" rows={2} value={v.agenda} onChange={set('agenda')} /></div>
         <fieldset className="sm:col-span-2"><legend className="text-sm font-medium">Participantes internos</legend>
           <div className="mt-1 flex flex-wrap gap-3">{options.filter((o) => o.value !== v.responsibleId).map((o) => <Checkbox key={o.value} label={o.label} checked={v.participantIds.includes(o.value)} onChange={(e) => setV({ ...v, participantIds: e.target.checked ? [...v.participantIds, o.value] : v.participantIds.filter((x) => x !== o.value) })} />)}</div>
