@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 
 /** Tipos aceitos e assinatura (magic bytes) exigida; null = texto/sem assinatura fixa. */
@@ -49,6 +49,11 @@ export async function putFile(orgId: string, buf: Buffer) {
 
 export function getFile(key: string) {
   return readFile(safePath(key));
+}
+
+/** Remove arquivo temporário (exportações vencidas). Ausente não é erro. */
+export async function removeFile(key: string) {
+  await rm(safePath(key), { force: true });
 }
 
 function safePath(key: string) {

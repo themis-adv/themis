@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
-import { getFile, putFile } from '../attachments/storage';
+import { getFile, putFile, removeFile } from '../attachments/storage';
 import { AuditService } from '../common/audit.service';
 import { OrgContext } from '../common/auth-context';
 import { formatCNJ } from '../common/br-docs';
@@ -215,8 +215,12 @@ export class ReportsService {
 
   /** Limpeza: arquivos vencidos deixam de existir (registro fica). Worker diário. */
   async cleanupExports() {
-    const r = await this.db.system((tx) => tx.exportFile.updateMany({ where: { status: 'pronto', expiresAt: { lt: new Date() } }, data: { status: 'expirado', storageKey: null } }));
-    return r.count;
+    const due = await this.db.system((tx) => tx.exportFile.findMany({ where: { status: 'pronto', expiresAt: { lt: new Date() } }, select: { id: true, storageKey: true }, take: 1000 }));
+    for (const x of due) {
+      if (x.storageKey) await removeFile(x.storageKey).catch((e) => this.log.warn(`remover ${x.id}: ${(e as Error).message}`));
+      await this.db.system((tx) => tx.exportFile.update({ where: { id: x.id }, data: { status: 'expirado', storageKey: null } }));
+    }
+    return due.length;
   }
 
   // ---------------- agendamento ----------------
