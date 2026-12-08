@@ -295,6 +295,17 @@ try {
     await page.getByText('Não conectado').first().waitFor();
     await page.getByText('Google Drive').waitFor();
   });
+  await step('Ficha do cliente mostra contratos e financeiro reais', async () => {
+    await page.goto(`${BASE}/contatos`);
+    await page.getByRole('link', { name: /Maria Cliente Fumaça/ }).first().click();
+    await page.getByRole('heading', { name: /Maria Cliente Fumaça/ }).waitFor();
+    await page.getByRole('tab', { name: 'Contratos' }).click();
+    await page.getByRole('link', { name: /Honorários — ação de cobrança/ }).first().waitFor();
+    await page.getByRole('tab', { name: 'Financeiro' }).click();
+    await page.getByRole('link', { name: /Honorários iniciais/ }).first().waitFor();
+    await page.getByRole('tab', { name: 'Documentos' }).click();
+    await page.getByRole('button', { name: 'Enviar arquivo' }).waitFor();
+  });
   await step('Painel com cartões da fase 4', async () => {
     await page.goto(`${BASE}/painel`);
     await page.getByText('A receber vencido').waitFor();

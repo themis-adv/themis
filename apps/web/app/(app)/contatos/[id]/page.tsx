@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { LinkedContracts, LinkedDocuments, LinkedFinance } from '@/components/linked';
 import { useSession } from '@/components/session';
 import { Badge, Button, ButtonLink, Card, Empty, ErrorBox, History, KV, Loading, PageHeader, Table, Tabs, useApi, useToast } from '@/components/ui';
 import { api, brl, fmtDate, fmtDoc, label, procNumber } from '@/lib/api';
@@ -80,8 +81,10 @@ export default function ContactDetail() {
           {!!proposals?.length && <Card title="Propostas">{proposals.map((p: any) => <p key={p.id} className="text-sm">v{p.version} · {brl(p.amountCents)} · {label(p.status)}</p>)}</Card>}
         </div>
       )}
-      {['documentos', 'contratos', 'mensagens'].includes(tab) && <Empty title="Módulo em desenvolvimento">Documentos e contratos chegam na fase 4; mensagens ao cliente, com o portal. Nada é exibido até haver dados reais.</Empty>}
-      {tab === 'financeiro' && <Empty title="Financeiro ainda não disponível">O módulo financeiro (fase 4) vai mostrar honorários e cobranças calculados das fontes, sem valores digitados à mão.</Empty>}
+      {tab === 'documentos' && <LinkedDocuments ctx={{ contactId: c.id }} />}
+      {tab === 'contratos' && <LinkedContracts ctx={{ contactId: c.id }} />}
+      {tab === 'mensagens' && <Empty title="Módulo em desenvolvimento">Mensagens ao cliente chegam com o portal (fase 5).</Empty>}
+      {tab === 'financeiro' && <LinkedFinance ctx={{ contactId: c.id }} />}
       {tab === 'historico' && <Card><History rows={history} /></Card>}
     </>
   );

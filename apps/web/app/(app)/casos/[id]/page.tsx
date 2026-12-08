@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { AccessEditor } from '@/components/access-editor';
 import { ContactPicker } from '@/components/contact-picker';
+import { LinkedContracts, LinkedDocuments, LinkedFinance, LinkedWork } from '@/components/linked';
 import { useMembers } from '@/components/members';
 import { blankProcess, ProcessFields, toProcessBody } from '@/components/process-fields';
 import { useSession } from '@/components/session';
@@ -66,7 +67,9 @@ export default function CaseDetail() {
       {tab === 'processos' && (!processes.length ? <Empty title="Nenhum processo">Use “Judicializar” para vincular um processo preservando documentos e histórico do caso.</Empty> : (
         <Table head={['Número', 'Tribunal', 'Classe', 'Relação', 'Status']}>{processes.map((p: any) => <tr key={p.id}><td><Link className="text-action hover:underline" href={`/processos/${p.id}`}>{procNumber(p)}</Link></td><td>{p.court ?? '—'}</td><td>{p.className ?? '—'}</td><td>{p.isPrimary ? 'Principal' : 'Associado'}</td><td>{label(p.status)}</td></tr>)}</Table>
       ))}
-      {['atividades', 'documentos', 'honorarios'].includes(tab) && <Empty title="Módulo em desenvolvimento">{tab === 'atividades' ? 'Tarefas e workflows: fase 3.' : tab === 'documentos' ? 'Documentos: fase 4.' : 'Honorários e cobranças: fase 4.'}</Empty>}
+      {tab === 'atividades' && <LinkedWork ctx={{ caseId: c.id }} />}
+      {tab === 'documentos' && <LinkedDocuments ctx={{ caseId: c.id }} />}
+      {tab === 'honorarios' && <div className="space-y-6"><LinkedContracts ctx={{ caseId: c.id }} /><LinkedFinance ctx={{ caseId: c.id }} /></div>}
       {tab === 'atendimento' && (!attendances.length ? <Empty title="Sem atendimentos" /> : (
         <Table head={['Data', 'Modalidade', 'Valor', 'Resumo']}>{attendances.map((a: any) => <tr key={a.id}><td>{fmtDate(a.scheduledAt, true)}</td><td>{label(a.modality)}</td><td>{a.paid ? brl(a.amountCents) : 'Gratuito'}</td><td className="max-w-md whitespace-pre-wrap">{a.summary ?? '—'}</td></tr>)}</Table>
       ))}

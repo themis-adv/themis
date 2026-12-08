@@ -1,6 +1,6 @@
 # Matriz de requisitos — implementado × pendente
 
-Base: *Catálogo Funcional THEMIS*, edição 1.0 (20 módulos, 143 funções). Situação do código nesta entrega (fases 1 e 3: fundação, núcleo, publicações, prazos, tarefas e agenda).
+Base: *Catálogo Funcional THEMIS*, edição 1.0 (20 módulos, 143 funções). Situação do código nesta entrega (fases 1, 3 e 4: fundação, núcleo, publicações, prazos, tarefas, agenda, documentos, contratos e financeiro).
 
 Legenda: ✅ implementado e coberto por testes · 🟡 parcial (o que falta está descrito) · ⏳ pendente (fase indicada) · 🚫 não suportado por falta de provedor autorizado.
 
@@ -10,9 +10,9 @@ Fases seguintes propostas: **2** — verificação ao vivo do DataJud com chave,
 
 | Situação | Funções |
 |---|---|
-| ✅ Implementado | 70 |
-| 🟡 Parcial | 25 |
-| ⏳ Pendente | 47 |
+| ✅ Implementado | 91 |
+| 🟡 Parcial | 27 |
+| ⏳ Pendente | 24 |
 | 🚫 Não suportado | 1 |
 | **Total** | **143** |
 
@@ -22,7 +22,11 @@ Fases seguintes propostas: **2** — verificação ao vivo do DataJud com chave,
 - **DJEN (publicações por OAB):** conector implementado contra a API pública de comunicações processuais (`comunicaapi.pje.jus.br`), testado com respostas no formato esperado. **Não verificado ao vivo:** a API bloqueia acessos de fora do Brasil, e o ambiente de desenvolvimento está fora do país. Em servidor no Brasil, a captura funciona sem mudança de código; os nomes de campos são lidos de forma defensiva e itens fora do formato são contados e ignorados (nunca inventados).
 - **Claude API (triagem de publicações):** implementada com o SDK oficial e saída estruturada; testada com modelo simulado. **Não verificada ao vivo** porque a chave não foi configurada neste ambiente. Com `ANTHROPIC_API_KEY`, funciona sem mudança de código.
 - **Agenda externa:** exportação iCalendar real (somente leitura). Sincronização bidirecional com Google/Outlook não implementada.
-- **Domicílio Judicial Eletrônico, busca de processos por OAB, credenciais de tribunal, assinatura eletrônica, pagamentos, transcrição:** não há conector; o sistema informa isso em vez de simular.
+- **ZapSign (assinatura eletrônica):** conector real (criação de documento, consulta, lembrete, cancelamento, download do PDF assinado) e webhook autenticado por token. Testado contra um servidor que imita a API; **não verificado ao vivo** porque a API da ZapSign não estava acessível no ambiente de desenvolvimento. Os nomes dos eventos de webhook seguem a documentação pública e não foram conferidos com uma conta real. Cada escritório conecta a própria chave (sandbox ou produção).
+- **Asaas (boleto, Pix, cartão):** conector real (cliente, cobrança, consulta, cancelamento, estorno) e webhook autenticado pelo cabeçalho `asaas-access-token`, sempre reconsultando a cobrança na API antes de dar baixa. Mesma situação: testado com servidor simulado, **não verificado ao vivo**. Nenhum pagamento é simulado: sem conta conectada, a emissão falha com a orientação.
+- **Antivírus (ClamAV):** protocolo `INSTREAM` real quando `CLAMAV_HOST` existe; sem ele, arquivos ficam “não verificado”.
+- **Google Drive:** planejado (13.07), não implementado.
+- **Domicílio Judicial Eletrônico, busca de processos por OAB, credenciais de tribunal, NFS-e, SMS/WhatsApp, transcrição:** não há conector; o sistema informa isso em vez de simular.
 - **E-mail:** SMTP real (Mailpit no ambiente local).
 
 ## 01 — Identidade, entrada e configuração
@@ -34,7 +38,7 @@ Fases seguintes propostas: **2** — verificação ao vivo do DataJud com chave,
 | 01.03 | Login, logout e recuperação de acesso | ✅ Implementado | Argon2id, MFA TOTP com proteção contra reutilização, bloqueio após 5 falhas, sessões listáveis/revogáveis, recuperação por link único, mensagens genéricas, cookie httpOnly + CSRF. | `/entrar`, `/recuperar-senha`, `/perfil` |
 | 01.04 | Escolha de organização e perfil | ✅ Implementado | Seleção de escritório ativo; permissões e contexto RLS trocam imediatamente. | `/escritorios` |
 | 01.05 | Onboarding guiado | ✅ Implementado | Onboarding em etapas com progresso salvo, pular e retomar; checklist no painel. | `/onboarding` |
-| 01.06 | Cadastro institucional e marca | 🟡 Parcial | Dados, CNPJ validado, endereço, contatos, rodapé/assinatura, versões. Falta upload de logotipo (só URL) — depende do armazenamento de arquivos (fase 4). | `/configuracoes/escritorio` |
+| 01.06 | Cadastro institucional e marca | 🟡 Parcial | Dados, CNPJ validado, endereço, contatos, rodapé/assinatura, versões. Falta upload de logotipo (só URL). | `/configuracoes/escritorio` |
 | 01.07 | Preferências de usuário, fuso e acessibilidade | ✅ Implementado | Fuso, formato de data, tema claro/escuro, densidade, preferências de notificação; foco visível, rótulos e navegação por teclado. | `/perfil` |
 
 ## 02 — Navegação, dashboard e busca
@@ -63,7 +67,7 @@ Fases seguintes propostas: **2** — verificação ao vivo do DataJud com chave,
 |---|---|---|---|---|
 | 04.01 | Cadastro pessoa física e jurídica | ✅ Implementado | PF/PJ com CPF/CNPJ validados e únicos por escritório, endereço, representante, consentimento. | `/contatos/novo` |
 | 04.02 | Contatos com múltiplos papéis | ✅ Implementado | Mesmo contato como cliente, parte contrária, testemunha etc. em casos e processos, com histórico de participação. | fichas |
-| 04.03 | Ficha 360º do cliente | 🟡 Parcial | Ficha 360º com casos, processos, atendimentos, leads e histórico. Documentos e financeiro aparecem como abas de fase futura. | `/contatos/{id}` |
+| 04.03 | Ficha 360º do cliente | 🟡 Parcial | Ficha 360º com casos, processos, atendimentos, leads, documentos, contratos, lançamentos financeiros e histórico. Mensagens ao cliente: com o portal (fase 5). | `/contatos/{id}` |
 | 04.04 | Deduplicação e mesclagem de contatos | ✅ Implementado | Sugestão por e-mail/telefone/nome, mesclagem que move vínculos e auditoria, desfazer. | `/contatos/duplicados` |
 | 04.05 | Lembretes e dados relevantes | 🟡 Parcial | Lembrete de aniversário na central de urgências. Outros lembretes por contato: pendentes (dependem de tarefas, fase 3). | ficha do contato |
 | 04.06 | Importar e exportar contatos | ✅ Implementado | Importação CSV/XLSX em 3 etapas (mapeamento, prévia com erros por linha, confirmação idempotente); exportação CSV com neutralização de fórmulas. | `/contatos/importar` |
@@ -74,7 +78,7 @@ Fases seguintes propostas: **2** — verificação ao vivo do DataJud com chave,
 |---|---|---|---|---|
 | 05.01 | Cadastro de lead/oportunidade | ✅ Implementado | Lead com origem, área, relato, responsável e próxima ação. | `/crm` |
 | 05.02 | Funil comercial Kanban | ✅ Implementado | Funil em colunas com transições válidas; “perdido” exige motivo; “contratado” só por conversão. | `/crm` |
-| 05.03 | Atendimento e consulta jurídica | ✅ Implementado | Atendimento presencial/vídeo/telefone, pago exige valor, notas confidenciais visíveis só ao autor/admin. Cobrança real do atendimento: fase 4. | `/crm/atendimentos` |
+| 05.03 | Atendimento e consulta jurídica | ✅ Implementado | Atendimento presencial/vídeo/telefone, pago exige valor, notas confidenciais visíveis só ao autor/admin. Cobrança do atendimento: lançar no financeiro e emitir pela Asaas (sem geração automática a partir do atendimento). | `/crm/atendimentos` |
 | 05.04 | Propostas de honorários | 🟡 Parcial | Propostas versionadas (anterior vira “substituída”), status e aviso de que proposta aceita não substitui contrato. Geração de PDF e envio: pendentes. | ficha do lead |
 | 05.05 | Conversão de atendimento em caso | ✅ Implementado | Conversão reaproveita o contato (sem duplicar), cria caso numerado e mantém o vínculo de origem. | ficha do lead |
 | 05.06 | Perfil profissional e comunidade | ⏳ Pendente | Perfil profissional público e comunidade: fase 5 (exige revisão ética/OAB de publicidade). | — |
@@ -174,40 +178,40 @@ Fases seguintes propostas: **2** — verificação ao vivo do DataJud com chave,
 
 | ID | Função | Situação | Observações | Onde |
 |---|---|---|---|---|
-| 13.01 | Upload e biblioteca documental | ⏳ Pendente | Fase 4. | — |
-| 13.02 | Pastas, tags e pesquisa | ⏳ Pendente | Fase 4. | — |
-| 13.03 | Pré-visualização e histórico de versões | ⏳ Pendente | Fase 4. | — |
-| 13.04 | Modelos com variáveis dinâmicas | ⏳ Pendente | Fase 4. | — |
-| 13.05 | Editor de peça e exportação | ⏳ Pendente | Fase 4. | — |
-| 13.06 | Compartilhamento com cliente | ⏳ Pendente | Fase 4. | — |
-| 13.07 | Integração com Drive | ⏳ Pendente | Fase 4. | — |
+| 13.01 | Upload e biblioteca documental | ✅ Implementado | Envio na biblioteca e nas fichas de cliente, caso e processo; armazenamento privado por escritório, tipo conferido pelo conteúdo, limite de tamanho, antivírus ClamAV (com `CLAMAV_HOST`; sem ele, “não verificado”), sigilo e visibilidade herdada. | `/documentos`, fichas |
+| 13.02 | Pastas, tags e pesquisa | ✅ Implementado | Pastas e subpastas, categorias, etiquetas; busca por título, etiqueta, nome do arquivo e texto extraído de PDF/DOCX/TXT (sem OCR de imagens). O texto indexado nunca é devolvido e a busca respeita sigilo. | `/documentos` |
+| 13.03 | Pré-visualização e histórico de versões | ✅ Implementado | Pré-visualização de PDF, imagem e DOCX convertido; versões imutáveis com SHA-256, autor, data e comentário; restaurar cria versão nova; prova nunca perde versões. | `/documentos/{id}` |
+| 13.04 | Modelos com variáveis dinâmicas | ✅ Implementado | Modelos versionados com variáveis (`{cliente.nome}`, `{processo.numero}`, `{advogado.oab}`…), importação de DOCX, prévia, escape seguro e bloqueio quando falta variável obrigatória. | `/documentos/modelos` |
+| 13.05 | Editor de peça e exportação | 🟡 Parcial | Minuta a partir de modelo, editor com versões, revisão humana obrigatória (por outra pessoa) e exportação DOCX/PDF. A formatação é a básica (títulos, listas, negrito/itálico/sublinhado, alinhamento); layouts complexos de DOCX importado não são preservados. | `/documentos/nova-minuta`, `/documentos/{id}` |
+| 13.06 | Compartilhamento com cliente | ✅ Implementado | Link com expiração (1–30 dias), documentos escolhidos um a um, convite por e-mail opcional, envio de arquivo pelo cliente opcional, registro de acesso/download e revogação imediata. | `/documentos` › Links, `/compartilhado/{token}` |
+| 13.07 | Integração com Drive | ⏳ Pendente | Planejado: exige OAuth com Google. Aparece como “planejado” em Integrações. | — |
 
 ## 14 — Contratos e assinatura eletrônica
 
 | ID | Função | Situação | Observações | Onde |
 |---|---|---|---|---|
-| 14.01 | Modelos de contrato e procuração | ⏳ Pendente | Fase 4. | — |
-| 14.02 | Fluxo de aprovação contratual | ⏳ Pendente | Fase 4. | — |
-| 14.03 | Assinatura eletrônica integrada | ⏳ Pendente | Fase 4. | — |
-| 14.04 | Lembretes e cancelamento da assinatura | ⏳ Pendente | Fase 4. | — |
-| 14.05 | Geração de parcelas a partir do contrato | ⏳ Pendente | Fase 4. | — |
-| 14.06 | Aditivos e distratos | ⏳ Pendente | Fase 4. | — |
+| 14.01 | Modelos de contrato e procuração | ✅ Implementado | Contrato de honorários, procuração e prestação de serviços a partir de modelo ou texto próprio, com partes, escopo, honorários e signatários; versões; falta de dado essencial bloqueia a aprovação. | `/contratos/novo` |
+| 14.02 | Fluxo de aprovação contratual | ✅ Implementado | Rascunho → revisão → aprovado → enviado → assinado → arquivado (ou cancelado), cada etapa registrada; versão travada no envio; alterar depois gera nova versão. | `/contratos/{id}` |
+| 14.03 | Assinatura eletrônica integrada | ✅ Implementado | ZapSign: assinatura simples ou avançada, convites por e-mail, prova e PDF assinado arquivados com hash. Qualificada (ICP-Brasil) por registro manual do PDF assinado. **Não verificado ao vivo** (ver “Integrações reais”). | `/contratos/{id}` |
+| 14.04 | Lembretes e cancelamento da assinatura | ✅ Implementado | Situações aguardando, concluído, recusado, expirado e cancelado; lembrete (com intervalo mínimo) e cancelamento no provedor; status só pelo webhook ou consulta; eventos idempotentes e reprocessados pelo worker. | `/contratos/{id}` |
+| 14.05 | Geração de parcelas a partir do contrato | ✅ Implementado | Contrato assinado com honorários aprovados gera o cronograma de contas a receber após confirmação e com permissão no financeiro; repetir não duplica. | `/contratos/{id}` |
+| 14.06 | Aditivos e distratos | ✅ Implementado | Aditivo e distrato ligados ao original, com vigência, alterações e assinatura próprias; contrato assinado nunca é editado. | `/contratos/novo?pai=` |
 
 ## 15 — Financeiro, honorários e cobranças
 
 | ID | Função | Situação | Observações | Onde |
 |---|---|---|---|---|
-| 15.01 | Plano de contas e centros de custo | ⏳ Pendente | Fase 4. | — |
-| 15.02 | Receitas e despesas | ⏳ Pendente | Fase 4. | — |
-| 15.03 | Honorários fixos, parcelados e êxito | ⏳ Pendente | Fase 4. | — |
-| 15.04 | Timesheet e cálculo de horas | ⏳ Pendente | Fase 4. | — |
-| 15.05 | Custas, adiantamentos e reembolsos | ⏳ Pendente | Fase 4. | — |
-| 15.06 | Contas a pagar e receber | ⏳ Pendente | Fase 4. | — |
-| 15.07 | Boletos, Pix e cartão | ⏳ Pendente | Fase 4. | — |
-| 15.08 | Integração Asaas e provedores | ⏳ Pendente | Fase 4. | — |
-| 15.09 | Régua de cobrança | ⏳ Pendente | Fase 4. | — |
-| 15.10 | Faturas, recibos e demonstrativos | ⏳ Pendente | Fase 4. | — |
-| 15.11 | Conciliação, caixa e relatórios | ⏳ Pendente | Fase 4. | — |
+| 15.01 | Plano de contas e centros de custo | ✅ Implementado | Categorias e subcategorias versionadas (desativadas em vez de apagadas quando têm lançamentos), contas (banco, caixa, provedor) e centros de custo por equipe. | `/financeiro` › Configurações |
+| 15.02 | Receitas e despesas | ✅ Implementado | Lançamentos com cliente, competência, vencimento, valor decimal, categoria, conta, comprovante e situação; previsto, realizado e conciliado separados. | `/financeiro` |
+| 15.03 | Honorários fixos, parcelados e êxito | ✅ Implementado | Acordos fixos, parcelados, por hora, mistos e de êxito ligados a caso/cliente, com responsável financeiro; êxito só gera lançamento após confirmação do evento. | `/financeiro` › Honorários |
+| 15.04 | Timesheet e cálculo de horas | ✅ Implementado | Cronômetro e lançamento manual com caso, tarefa, natureza faturável e tarifa; bloqueio de sobreposição; envio e aprovação (líder vê a equipe); só horas aprovadas vão para fatura. | `/horas` |
+| 15.05 | Custas, adiantamentos e reembolsos | ✅ Implementado | Custas como custo próprio, reembolsável ou adiantado pelo cliente; controle de reembolso; adiantamento fora da receita operacional. | `/financeiro` |
+| 15.06 | Contas a pagar e receber | ✅ Implementado | Contas a pagar e receber com filtros, parcelas e pagamentos parciais; baixa manual autorizada (bloqueada com cobrança ativa) ou pelo provedor; estorno e cancelamento como registros próprios, sem apagar histórico. | `/financeiro`, `/financeiro/lancamentos/{id}` |
+| 15.07 | Boletos, Pix e cartão | ✅ Implementado | Boleto, Pix e cartão pela Asaas, com webhook autenticado; uma cobrança ativa por lançamento; nenhum pagamento simulado. **Não verificado ao vivo.** | `/financeiro/lancamentos/{id}` |
+| 15.08 | Integração Asaas e provedores | ✅ Implementado | Chave criptografada, testada antes de ativar, rotação e revogação; falhas e eventos visíveis; conciliação pelo id externo. Provedor integrado: Asaas. | `/configuracoes/integracoes` |
+| 15.09 | Régua de cobrança | 🟡 Parcial | Regras antes/depois do vencimento com modelo de mensagem, intervalo mínimo e limite por lançamento; envios e falhas registrados; respeita opt-out. Canal só e-mail (SMS/WhatsApp sem provedor). | `/financeiro` › Régua |
+| 15.10 | Faturas, recibos e demonstrativos | ✅ Implementado | Fatura com honorários, horas aprovadas, despesas, desconto e tributos parametrizados, em PDF. Avisa que não substitui nota fiscal (NFS-e não integrada). | `/financeiro` › Faturas |
+| 15.11 | Conciliação, caixa e relatórios | ✅ Implementado | Painel mensal por competência e por caixa; importação de extrato OFX/CSV; conciliação, ignorar com motivo e desfazer, tudo auditado; exportação CSV. | `/financeiro` |
 
 ## 16 — Cliente externo, portal e mensagens
 

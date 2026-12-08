@@ -1,11 +1,11 @@
 # THEMIS — software jurídico
 
 SaaS multi-escritório para advocacia, construído a partir do *Catálogo Funcional THEMIS* (20 módulos, 143 funções).
-Esta entrega cobre a **fase 1** (fundação + núcleo: identidade e acesso, escritórios, perfis e equipes, auditoria, painel e busca, contatos, CRM e atendimentos, casos, processos e o conector real do DataJud) e a **fase 3** (publicações com captura DJEN e triagem por IA, motor de prazos com calendário forense e dupla revisão, tarefas com Kanban, recorrências e fluxos, agenda com atas e exportação iCalendar).
+Esta entrega cobre a **fase 1** (fundação + núcleo: identidade e acesso, escritórios, perfis e equipes, auditoria, painel e busca, contatos, CRM e atendimentos, casos, processos e o conector real do DataJud) a **fase 3** (publicações com captura DJEN e triagem por IA, motor de prazos com calendário forense e dupla revisão, tarefas com Kanban, recorrências e fluxos, agenda com atas e exportação iCalendar) e a **fase 4** (documentos com versões imutáveis, modelos e compartilhamento com o cliente; contratos com fluxo de aprovação e assinatura pela ZapSign; financeiro com honorários, timesheet, faturas, cobranças pela Asaas, régua de cobrança e conciliação bancária).
 
-> **Integrações não verificadas ao vivo:** DataJud (sem chave neste ambiente), DJEN (a API só responde a servidores no Brasil) e Claude API (sem `ANTHROPIC_API_KEY` neste ambiente). Todas mostram “não configurado”/falha real em vez de simular dados.
+> **Integrações não verificadas ao vivo:** DataJud (sem chave neste ambiente), DJEN (a API só responde a servidores no Brasil), Claude API (sem `ANTHROPIC_API_KEY` neste ambiente), ZapSign e Asaas (APIs inacessíveis no ambiente de desenvolvimento; testadas contra servidor que imita os provedores). Todas mostram “não configurado”/falha real em vez de simular dados ou pagamentos. Antes de usar ZapSign e Asaas em produção, faça um teste no sandbox — veja [`docs/operacao.md`](docs/operacao.md#conectar-zapsign-e-asaas).
 
-> Situação de cada função do catálogo: [`docs/matriz-requisitos.md`](docs/matriz-requisitos.md) — 70 implementadas, 25 parciais, 47 pendentes, 1 não suportada.
+> Situação de cada função do catálogo: [`docs/matriz-requisitos.md`](docs/matriz-requisitos.md) — 91 implementadas, 27 parciais, 24 pendentes, 1 não suportada.
 
 | Painel | Ficha do processo |
 |---|---|
@@ -21,7 +21,7 @@ Esta entrega cobre a **fase 1** (fundação + núcleo: identidade e acesso, escr
 | API | NestJS 11, Prisma 6, Zod 4 |
 | Dados | PostgreSQL 16 com Row Level Security, Redis 7 + BullMQ |
 | Segurança | Argon2id, TOTP, sessões opacas em cookie httpOnly, auditoria encadeada por hash |
-| Integrações | DataJud (API Pública do CNJ), SMTP, Cloudflare Turnstile (opcional) |
+| Integrações | DataJud (API Pública do CNJ), DJEN, Claude API, ZapSign, Asaas, ClamAV (opcional), SMTP, Cloudflare Turnstile (opcional) |
 
 ## Executar com Docker (recomendado)
 
@@ -88,9 +88,9 @@ pnpm dev
 
 | Comando | O que cobre |
 |---|---|
-| `pnpm --filter @themis/api test` | 39 testes: unitários (CPF/CNPJ/CNJ, normalização DataJud, auditoria, CSV) e de integração contra PostgreSQL real — autenticação e MFA, isolamento entre escritórios, RBAC, sigilo, auditoria (adulteração e integridade), contatos, CRM, casos, processos, conector DataJud com respostas no formato oficial |
+| `pnpm --filter @themis/api test` | 98 testes: unitários (CPF/CNPJ/CNJ, DataJud, DJEN, motor de prazos, auditoria, CSV, extratos) e de integração contra PostgreSQL real — autenticação e MFA, isolamento entre escritórios, RBAC, sigilo, auditoria, contatos, CRM, casos, processos, publicações, prazos, tarefas, agenda, IA, documentos, contratos com ZapSign e financeiro com Asaas (provedores imitados por um servidor HTTP local com o formato das APIs, incluindo webhooks, repetição de eventos e falhas) |
 | `pnpm --filter @themis/web build` | Compilação e checagem de tipos do front-end |
-| `BASE_URL=http://localhost:3000 MAILPIT_URL=http://localhost:8025 pnpm --filter @themis/web e2e` | Fluxo completo no navegador (Playwright/Chromium): cadastro, confirmação por e-mail, login, contato, caso, judicialização, andamento, monitoramento, perfis, integrações, auditoria, busca |
+| `BASE_URL=http://localhost:3000 MAILPIT_URL=http://localhost:8025 pnpm --filter @themis/web e2e` | Fluxo completo no navegador (Playwright/Chromium): cadastro, confirmação por e-mail, login, contato, caso, judicialização, andamento, monitoramento, perfis, integrações, auditoria, publicações, prazos, tarefas, agenda, documentos, modelos e minutas, contrato, financeiro, horas, ficha do cliente e painel |
 
 Os testes da API usam o banco `themis_test` (veja `apps/api/test/setup-env.ts`) e precisam rodar em série (`--runInBand`, já configurado).
 

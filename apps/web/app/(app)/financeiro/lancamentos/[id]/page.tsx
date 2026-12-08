@@ -28,7 +28,7 @@ export default function EntryPage({ params }: { params: Promise<{ id: string }> 
       <PageHeader back={{ href: '/financeiro?tab=lancamentos', label: 'Financeiro' }} title={e.description}
         subtitle={<span className="space-x-2"><Badge tone={FIN_TONE[e.status]}>{FIN_STATUS[e.status]}</Badge> <span>{label(e.type)} · {label(e.nature)}{e.expenseClass ? ` · ${label(e.expenseClass)}` : ''}</span></span>}
         actions={<div className="flex flex-wrap gap-2">
-          {open && e.canSettle && <Button onClick={() => setModal('settle')}>Registrar pagamento</Button>}
+          {open && e.canSettle && !active && <Button onClick={() => setModal('settle')}>Registrar pagamento</Button>}
           {open && e.type === 'receita' && !active && e.canSettle && <Button variant="secondary" onClick={() => setModal('charge')}>Emitir cobrança (Asaas)</Button>}
           {e.status === 'previsto' && !active && <Button variant="ghost" onClick={() => { const reason = ask('Motivo do cancelamento'); if (reason) post(`/finance/entries/${id}/cancel`, { reason }, 'Lançamento cancelado'); }}>Cancelar lançamento</Button>}
         </div>} />

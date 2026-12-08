@@ -300,6 +300,8 @@ export class FinanceService {
     return this.db.tenant(a, async (tx) => {
       const e = await this.getEntry(tx, a, id);
       if (e.status === 'cancelado') throw new ConflictException('Lançamento cancelado');
+      // Evita cobrança em dobro: com cobrança ativa, quem dá baixa é o provedor (ou cancela-se a cobrança antes).
+      if (await tx.charge.count({ where: { entryId: id, status: { in: ['criando', 'pendente', 'vencida'] } } })) throw new ConflictException('Há cobrança ativa no provedor para este lançamento: a baixa vem pelo provedor. Para receber por fora, cancele a cobrança antes.');
       if (b.occurredAt > today()) throw new BadRequestException('Data de pagamento no futuro');
       if (b.accountId && !(await tx.finAccount.findFirst({ where: { id: b.accountId } }))) throw new NotFoundException('Conta não encontrada');
       const remaining = toCents(e.amount.toFixed(2)) - (await this.paidCents(tx, id));

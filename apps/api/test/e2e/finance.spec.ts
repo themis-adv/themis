@@ -147,6 +147,7 @@ describe('Financeiro (15): lançamentos, honorários, timesheet, faturas, Asaas,
     expect(pay).toMatchObject({ value: 250.5, billingType: 'PIX', externalReference: ch.id });
     expect(mock.customers.find((c) => c.id === pay.customer)!.externalReference).toBe(client.id);
     await ag.post(`/finance/entries/${e.id}/charge`).send({ method: 'boleto' }).expect(409); // uma ativa por lançamento
+    await ag.post(`/finance/entries/${e.id}/settle`).send({ amount: '1.00', occurredAt: day(), method: 'pix' }).expect(409); // baixa manual bloqueada com cobrança ativa
     await ag.patch(`/finance/entries/${e.id}`).send({ dueDate: day(9) }).expect(409);
 
     const hook = `/api/webhooks/asaas/${conn.id}`;

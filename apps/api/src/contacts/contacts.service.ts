@@ -145,8 +145,7 @@ export class ContactsService {
         attendances,
         leads,
         proposals,
-        // Módulo financeiro (15) ainda não implementado nesta fase: não exibir números inventados.
-        finance: can(a.permissions, 'financeiro', 'view') ? { available: false } : null,
+        finance: can(a.permissions, 'financeiro', 'view') ? { available: true } : null,
         history: history?.map((h) => ({ ...h, seq: h.seq.toString() })) ?? null,
         indicators: {
           casosAtivos: cases.filter((c) => !['concluido', 'arquivado'].includes(c.status)).length,

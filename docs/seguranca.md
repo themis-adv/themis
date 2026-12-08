@@ -61,6 +61,16 @@ REVOKE UPDATE, DELETE, TRUNCATE ON "AuditLog" FROM themis_app;
 - **Dupla revisão:** o responsável por um prazo não pode aprovar a própria peça; aprovar ou revogar o calendário forense exige `prazos:approve` **e** `configuracoes:edit`.
 - **Protocolo:** o sistema nunca declara que protocolou; apenas registra o que a pessoa informou, com autor, horário e comprovante.
 
+## Fase 4 — controles específicos
+
+- **Documentos:** versões nunca são sobrescritas; prova não perde versões. Tipo conferido pelo conteúdo; antivírus ClamAV quando `CLAMAV_HOST` existe — sem ele, o arquivo é marcado “não verificado”, nunca “limpo”. O texto extraído para busca não sai nas respostas, e a busca respeita sigilo e visibilidade herdada do caso/processo.
+- **Pré-visualização:** HTML de minutas e modelos passa por lista de tags permitidas no servidor; variáveis de modelo são escapadas como texto. PDFs abrem por blob na própria origem, sem incorporar sites externos.
+- **Links de compartilhamento:** token de 256 bits mostrado uma vez (só o hash no banco), expiração obrigatória, documentos escolhidos um a um, revogação imediata, limite de taxa e registro de cada acesso; página pública com `noindex`.
+- **Credenciais de provedores:** chave criptografada com AES-256-GCM (`SECRETS_KEY`), exibida só pelos 4 últimos caracteres; testada antes de ativar; reconectar gira chave e token de webhook; revogar desativa na hora.
+- **Webhooks:** sem sessão nem CSRF, mas exigem o token da credencial no cabeçalho, comparado em tempo constante; o corpo é gravado antes de ser aplicado e eventos repetidos são ignorados. O status de assinatura e de cobrança só muda pelo provedor (webhook ou consulta); com cobrança ativa, a baixa manual do lançamento é bloqueada para evitar recebimento em dobro.
+- **Financeiro:** valores em `DECIMAL`, aritmética em centavos inteiros; movimentos só por inserção; conciliação, estornos, baixas e envio de régua auditados.
+- **Segregação:** aprovar minuta exige outra pessoa; gerar contas a receber a partir do contrato exige permissão no financeiro; honorário de êxito exige confirmação explícita do evento.
+
 ## Auditoria
 
 - Cada registro guarda `prevHash` e `hash = SHA-256(JSON canônico de [prevHash, escritório, autor, ação, entidade, id, mudanças, data])`, com bloqueio consultivo por escritório para manter a ordem.

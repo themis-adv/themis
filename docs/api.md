@@ -11,7 +11,7 @@ Base: `/api` (o front-end acessa pela mesma origem; o Next.js repassa `/api/*` p
 - **Validação:** corpo e query validados com Zod. Erro de validação → `400` com `{ message, issues: [{ path, message }] }`.
 - **Erros:** `401` não autenticado · `403` sem permissão · `404` não encontrado (também quando o registro existe mas não é visível) · `409` conflito/duplicidade · `429` limite de taxa · `500` com `requestId`, sem detalhes internos.
 - **Paginação:** `page` (≥1) e `pageSize` (1–100, padrão 25); resposta `{ total, rows }`.
-- **Valores monetários:** centavos inteiros (`…Cents`). **Datas:** ISO 8601; datas sem hora como `AAAA-MM-DD`.
+- **Valores monetários:** nas fases 1 e 3, centavos inteiros (`…Cents`); no financeiro, contratos e honorários (fase 4), texto decimal com ponto (`"1234.56"`, até 2 casas, regex `^\d{1,12}(\.\d{1,2})?$`) — nunca número de ponto flutuante. **Datas:** ISO 8601; datas sem hora como `AAAA-MM-DD`.
 - **Auditoria:** toda escrita relevante gera registro encadeado (ver `docs/seguranca.md`).
 
 ## Exemplos
@@ -318,3 +318,153 @@ Regras comuns a estas rotas:
 | GET | `/api/attachments/{type}/{id}` | permissão do módulo do registro | `list` |
 | POST | `/api/attachments/{type}/{id}` | permissão do módulo do registro | `upload` |
 
+
+## Fase 4 — documentos, contratos e financeiro
+
+Regras comuns a estas rotas:
+
+- **Documentos:** cada envio cria uma `DocumentVersion` imutável com SHA-256, autor e data; “restaurar” cria uma versão nova a partir da antiga (nada é sobrescrito). Documento marcado como prova não pode ter versões apagadas. Uploads (`multipart/form-data`, campo `file`) passam por conferência de tipo pelo conteúdo e, com `CLAMAV_HOST`, por antivírus; sem antivírus o arquivo fica `scanStatus: "nao_verificado"` — nunca “limpo”.
+- **Busca** (`GET /api/documents?q=`): título, categoria, etiquetas, nome de arquivo e texto extraído (PDF/DOCX/TXT). O texto extraído nunca sai na resposta, e documentos sigilosos só aparecem para quem tem acesso.
+- **Modelos:** variáveis `{cliente.nome}`, `{processo.numero}`, `{advogado.oab}` etc. (`GET /api/document-templates/variables`). Valores são escapados como texto; variável obrigatória sem valor responde `400` com a lista do que falta. Minutas geradas nascem `rascunho` e passam por `POST /api/documents/{id}/review` (`enviar`, `aprovar`, `devolver`); a aprovação tem de ser de outra pessoa que não o autor da última versão (exceto administrador).
+- **Compartilhamento:** `POST /api/shares` cria link com expiração obrigatória (1 a 30 dias) e lista explícita de documentos (nunca a pasta inteira). O token aparece uma única vez; só o hash fica no banco. Acessos e downloads ficam em `ShareEvent`; `revoke` invalida na hora. As rotas `/api/public/shares/{token}` têm limite de taxa e respondem `404` para link expirado ou revogado.
+- **Contratos:** `rascunho → em_revisao → aprovado → enviado → assinado → arquivado` (ou `cancelado`), cada passo em `ContractEvent`. Ao enviar, a versão do texto é travada; alterar depois exige cancelar o pedido e gerar nova versão. Contrato assinado nunca é editado: crie aditivo ou distrato (`relation`, `parentId`). Falta de dado essencial (partes, objeto, honorários) bloqueia a aprovação.
+- **Assinatura (ZapSign):** `POST /api/contracts/{id}/send` cria o documento na ZapSign com o nível escolhido: `simples` (assinatura na tela com e-mail) ou `avancada` (com token de verificação). `qualificada` (ICP-Brasil) responde `422`: colha a assinatura com certificado e registre o PDF assinado manualmente. Sem credencial ativa responde `503` com orientação — nada é simulado. O estado só muda por webhook ou consulta ao provedor; `POST /api/contracts/{id}/manual-signature` registra assinatura feita fora, com comprovante, marcada como manual.
+- **Parcelas a partir do contrato:** `POST /api/contracts/{id}/installments` exige contrato assinado, honorários aprovados, `confirm: true` e permissão `financeiro:create`; é idempotente (repetir não duplica lançamentos).
+- **Financeiro:** previsto (`FinEntry`), realizado (`FinMovement`) e conciliado (`StatementLine` ligada ao movimento) ficam separados. Movimentos não são editados nem apagados: correção é `POST /api/finance/movements/{id}/reverse`. Categoria com lançamentos não é apagada (só desativada) e cada revisão cria nova versão. Adiantamento de cliente não entra como receita.
+- **Honorário de êxito:** só vira lançamento por `POST /api/finance/fees/{id}/success` com a confirmação do evento (`baseAmount`, `evidence`, `dueDate` e, opcionalmente, o documento que comprova).
+- **Timesheet:** sobreposição de horário do mesmo profissional responde `409`; apenas horas `aprovado` podem ir para fatura; rejeitar exige motivo; a revisão é feita por quem tem `timesheet:approve` (líderes veem a própria equipe).
+- **Cobranças (Asaas):** `POST /api/finance/entries/{id}/charge` cria a cobrança (boleto, Pix ou cartão) na Asaas; uma cobrança ativa por lançamento. Sem credencial ativa responde `503`. A baixa acontece pelo webhook (ou por `refresh`, que consulta o provedor), nunca por simulação; enquanto a cobrança estiver ativa, `settle` (baixa manual) responde `409`.
+- **Fatura ≠ nota fiscal:** `Invoice` é demonstrativo interno com PDF; a emissão de NFS-e não está integrada.
+- **Régua de cobrança:** regras com dias relativos ao vencimento, intervalo mínimo e limite por lançamento; cada envio fica em `DunningSend`; contato com `billingOptOut` não recebe.
+- **Conciliação:** extrato OFX ou CSV (`data;descrição;valor`) por conta; cada linha é conciliada com um movimento, ignorada com motivo ou desfeita — tudo auditado.
+
+### Provedores e webhooks
+
+- `POST /api/providers/{zapsign|asaas}` guarda a chave criptografada (AES-256-GCM, `SECRETS_KEY`), testa a chave no provedor antes de ativar e devolve **uma única vez** a URL e o token do webhook. Conectar de novo gira a chave e o token (a credencial anterior é revogada).
+- `POST /api/webhooks/{provedor}/{credentialId}` não usa sessão nem CSRF; exige o token no cabeçalho (`x-themis-webhook-token` na ZapSign, `asaas-access-token` na Asaas), comparado em tempo constante contra o hash. Token inválido → `401`.
+- Cada evento é gravado em `ProviderEvent` com chave única (provedor + id do evento); reenvio responde `200` com `duplicate: true` sem reaplicar. Eventos que falham ao processar são repetidos pelo worker (até 10 tentativas).
+- **Não verificado ao vivo:** os nomes de eventos de webhook da ZapSign e o cabeçalho `asaas-access-token` seguem a documentação pública dos provedores; os testes usam um servidor simulado com o mesmo formato (`apps/api/test/e2e/mock-providers.ts`), porque as APIs dos provedores não estavam acessíveis no ambiente de desenvolvimento.
+
+### `documents`
+
+| Método | Rota | Acesso | Handler |
+|---|---|---|---|
+| GET | `/api/documents/folders` | perm documentos:view | `folders` |
+| POST | `/api/documents/folders` | perm documentos:create | `createFolder` |
+| PATCH | `/api/documents/folders/{id}` | perm documentos:edit | `updateFolder` |
+| DELETE | `/api/documents/folders/{id}` | perm documentos:delete | `deleteFolder` |
+| GET | `/api/document-templates` | perm documentos:view | `templates` |
+| GET | `/api/document-templates/variables` | perm documentos:view | `variables` |
+| POST | `/api/document-templates/import-docx` | perm documentos:create | `importDocx` |
+| GET | `/api/document-templates/{id}` | perm documentos:view | `template` |
+| POST | `/api/document-templates` | perm documentos:approve | `createTemplate` |
+| PUT | `/api/document-templates/{id}` | perm documentos:approve | `updateTemplate` |
+| POST | `/api/document-templates/{id}/deactivate` | perm documentos:approve | `deactivate` |
+| POST | `/api/document-templates/{id}/preview` | perm documentos:view | `preview` |
+| GET | `/api/shares` | perm documentos:view | `shares` |
+| GET | `/api/shares/{id}` | perm documentos:view | `share` |
+| POST | `/api/shares` | perm documentos:approve | `createShare` |
+| POST | `/api/shares/{id}/revoke` | perm documentos:edit | `revoke` |
+| GET | `/api/public/shares/{token}` | público, limite 30/min | `publicView` |
+| GET | `/api/public/shares/{token}/documents/{docId}` | público, limite 30/min | `publicDownload` |
+| POST | `/api/public/shares/{token}/upload` | público, limite 10/min | `publicUpload` |
+| GET | `/api/documents` | perm documentos:view | `list` |
+| POST | `/api/documents` | perm documentos:create | `upload` |
+| POST | `/api/documents/drafts` | perm documentos:create | `draft` |
+| GET | `/api/documents/{id}` | perm documentos:view | `detail` |
+| PATCH | `/api/documents/{id}` | perm documentos:edit | `update` |
+| POST | `/api/documents/{id}/versions` | perm documentos:edit | `newVersion` |
+| PUT | `/api/documents/{id}/draft` | perm documentos:edit | `saveDraft` |
+| POST | `/api/documents/{id}/review` | perm documentos:edit | `review` |
+| GET | `/api/documents/{id}/export` | perm documentos:export | `export` |
+| GET | `/api/documents/{id}/versions/{v}/file` | perm documentos:view | `file` |
+| GET | `/api/documents/{id}/versions/{v}/preview` | perm documentos:view | `previewVersion` |
+| POST | `/api/documents/{id}/versions/{v}/restore` | perm documentos:edit | `restore` |
+
+### `contracts`
+
+| Método | Rota | Acesso | Handler |
+|---|---|---|---|
+| GET | `/api/contracts` | perm contratos:view | `list` |
+| POST | `/api/contracts` | perm contratos:create | `create` |
+| GET | `/api/contracts/{id}` | perm contratos:view | `detail` |
+| PATCH | `/api/contracts/{id}` | perm contratos:edit | `update` |
+| PUT | `/api/contracts/{id}/text` | perm contratos:edit | `text` |
+| GET | `/api/contracts/{id}/versions/{v}` | perm contratos:view | `version` |
+| GET | `/api/contracts/{id}/pdf` | perm contratos:view | `pdf` |
+| POST | `/api/contracts/{id}/transition` | perm contratos:edit | `transition` |
+| POST | `/api/contracts/{id}/send` | perm contratos:approve | `send` |
+| POST | `/api/contracts/{id}/manual-signature` | perm contratos:approve | `manual` |
+| POST | `/api/contracts/{id}/installments` | perm contratos:view | `installments` |
+| POST | `/api/contracts/signatures/{reqId}/sync` | perm contratos:view | `sync` |
+| POST | `/api/contracts/signatures/{reqId}/cancel` | perm contratos:approve | `cancel` |
+| POST | `/api/contracts/signatures/{reqId}/remind` | perm contratos:edit | `remind` |
+
+### `providers e webhooks`
+
+| Método | Rota | Acesso | Handler |
+|---|---|---|---|
+| GET | `/api/providers/{p}` | perm integracoes:view | `status` |
+| POST | `/api/providers/{p}` | perm configuracoes:edit | `connect` |
+| POST | `/api/providers/{p}/check` | perm integracoes:view | `check` |
+| DELETE | `/api/providers/{p}` | perm configuracoes:edit | `revoke` |
+| POST | `/api/webhooks/{p}/{credentialId}` | webhook autenticado por token, limite 120/min | `webhook` |
+
+### `finance`
+
+| Método | Rota | Acesso | Handler |
+|---|---|---|---|
+| GET | `/api/finance/setup` | perm financeiro:view | `setup` |
+| POST | `/api/finance/accounts` | perm financeiro:edit | `createAccount` |
+| PATCH | `/api/finance/accounts/{id}` | perm financeiro:edit | `updateAccount` |
+| POST | `/api/finance/categories` | perm financeiro:edit | `createCategory` |
+| POST | `/api/finance/categories/{id}/revise` | perm financeiro:edit | `reviseCategory` |
+| POST | `/api/finance/categories/{id}/deactivate` | perm financeiro:edit | `deactivateCategory` |
+| DELETE | `/api/finance/categories/{id}` | perm financeiro:delete | `deleteCategory` |
+| POST | `/api/finance/centers` | perm financeiro:edit | `createCenter` |
+| PATCH | `/api/finance/centers/{id}` | perm financeiro:edit | `updateCenter` |
+| GET | `/api/finance/entries` | perm financeiro:view | `entries` |
+| POST | `/api/finance/entries` | perm financeiro:create | `createEntry` |
+| GET | `/api/finance/entries/{id}` | perm financeiro:view | `entryDetail` |
+| PATCH | `/api/finance/entries/{id}` | perm financeiro:edit | `updateEntry` |
+| POST | `/api/finance/entries/{id}/cancel` | perm financeiro:edit | `cancelEntry` |
+| POST | `/api/finance/entries/{id}/settle` | perm financeiro:approve | `settle` |
+| POST | `/api/finance/entries/reimburse` | perm financeiro:create | `reimburse` |
+| GET | `/api/finance/movements` | perm financeiro:view | `movements` |
+| POST | `/api/finance/movements/{id}/reverse` | perm financeiro:approve | `reverse` |
+| GET | `/api/finance/fees` | perm financeiro:view | `fees` |
+| POST | `/api/finance/fees` | perm financeiro:create | `createFee` |
+| POST | `/api/finance/fees/{id}/success` | perm financeiro:approve | `confirmSuccess` |
+| GET | `/api/finance/invoices` | perm financeiro:view | `invoices` |
+| POST | `/api/finance/invoices` | perm financeiro:create | `createInvoice` |
+| GET | `/api/finance/invoices/{id}` | perm financeiro:view | `invoice` |
+| POST | `/api/finance/invoices/{id}/issue` | perm financeiro:approve | `issueInvoice` |
+| POST | `/api/finance/invoices/{id}/cancel` | perm financeiro:approve | `cancelInvoice` |
+| GET | `/api/finance/invoices/{id}/pdf` | perm financeiro:view | `invoicePdf` |
+| POST | `/api/finance/entries/{id}/charge` | perm financeiro:approve | `createCharge` |
+| POST | `/api/finance/charges/{id}/refresh` | perm financeiro:view | `refreshCharge` |
+| POST | `/api/finance/charges/{id}/cancel` | perm financeiro:approve | `cancelCharge` |
+| POST | `/api/finance/charges/{id}/refund` | perm financeiro:approve | `refundCharge` |
+| GET | `/api/finance/dunning-rules` | perm financeiro:view | `rules` |
+| POST | `/api/finance/dunning-rules` | perm financeiro:edit | `createRule` |
+| PUT | `/api/finance/dunning-rules/{id}` | perm financeiro:edit | `updateRule` |
+| POST | `/api/finance/accounts/{id}/statements` | perm financeiro:edit | `importStatement` |
+| GET | `/api/finance/accounts/{id}/statement` | perm financeiro:view | `statement` |
+| POST | `/api/finance/statement-lines/{id}/reconcile` | perm financeiro:approve | `reconcile` |
+| POST | `/api/finance/statement-lines/{id}/ignore` | perm financeiro:approve | `ignore` |
+| POST | `/api/finance/statement-lines/{id}/undo` | perm financeiro:approve | `undo` |
+| GET | `/api/finance/summary` | perm financeiro:view | `summary` |
+| GET | `/api/finance/export.csv` | perm financeiro:export | `exportCsv` |
+
+### `timesheet`
+
+| Método | Rota | Acesso | Handler |
+|---|---|---|---|
+| GET | `/api/timesheet` | perm timesheet:view | `list` |
+| POST | `/api/timesheet` | perm timesheet:create | `create` |
+| POST | `/api/timesheet/start` | perm timesheet:create | `start` |
+| POST | `/api/timesheet/stop` | perm timesheet:create | `stop` |
+| PATCH | `/api/timesheet/{id}` | perm timesheet:edit | `update` |
+| DELETE | `/api/timesheet/{id}` | perm timesheet:edit | `remove` |
+| POST | `/api/timesheet/submit` | perm timesheet:edit | `submit` |
+| POST | `/api/timesheet/review` | perm timesheet:approve | `review` |
