@@ -847,3 +847,27 @@ model CalendarFeed {
 
   @@index([organizationId, userId])
 }
+
+// ---------- Análises por IA (09.06 / 10.04) ----------
+// Sempre separadas do conteúdo original; só sugerem. Aceite/rejeição é decisão humana registrada.
+model AiAnalysis {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  entityType     String // publication
+  entityId       String    @db.Uuid
+  kind           String // triagem_publicacao
+  model          String
+  promptVersion  String
+  inputHash      String // sha256 do texto-base enviado
+  output         Json      @default("{}")
+  status         String    @default("sugerida") // sugerida, aceita, rejeitada, erro
+  error          String?
+  usage          Json?
+  createdById    String    @db.Uuid
+  createdAt      DateTime  @default(now())
+  decidedById    String?   @db.Uuid
+  decidedAt      DateTime?
+  decisionNote   String?
+
+  @@index([organizationId, entityType, entityId])
+}

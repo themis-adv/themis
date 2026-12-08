@@ -17,6 +17,9 @@ import { DashboardController } from './dashboard/dashboard.controller';
 import { CalendarService } from './deadlines/calendar.service';
 import { DeadlinesController } from './deadlines/deadlines.controller';
 import { DeadlinesService } from './deadlines/deadlines.service';
+import { PublicationsController } from './publications/publications.controller';
+import { PublicationsService } from './publications/publications.service';
+import { PublicationsWorker } from './publications/publications.worker';
 import { HealthController } from './health.controller';
 import { IntegrationsController } from './integrations/integrations.controller';
 import { MonitoringWorker } from './integrations/monitoring.worker';
@@ -33,10 +36,10 @@ import { ProcessesService } from './processes/processes.service';
   ],
   controllers: [
     HealthController, AuthController, OrgController, NotificationsController, ContactsController, CrmController,
-    CasesController, ProcessesController, IntegrationsController, DashboardController, AttachmentsController, DeadlinesController,
+    CasesController, ProcessesController, IntegrationsController, DashboardController, AttachmentsController, DeadlinesController, PublicationsController,
   ],
   providers: [
-    AuthService, OrgService, ContactsService, CrmService, CasesService, ProcessesService, MonitoringWorker, AttachmentsService, DeadlinesService, CalendarService,
+    AuthService, OrgService, ContactsService, CrmService, CasesService, ProcessesService, MonitoringWorker, AttachmentsService, DeadlinesService, CalendarService, PublicationsService, PublicationsWorker,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
