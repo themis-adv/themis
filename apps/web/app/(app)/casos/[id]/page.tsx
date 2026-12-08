@@ -4,10 +4,13 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { AccessEditor } from '@/components/access-editor';
+import { AiPanel } from '@/components/ai-panel';
+import { ClosureModal } from '@/components/closure';
 import { ContactPicker } from '@/components/contact-picker';
 import { LinkedContracts, LinkedDocuments, LinkedFinance, LinkedWork } from '@/components/linked';
 import { useMembers } from '@/components/members';
 import { blankProcess, ProcessFields, toProcessBody } from '@/components/process-fields';
+import { PortalUpdates } from '@/components/portal-staff';
 import { useSession } from '@/components/session';
 import { Badge, Button, Card, Empty, ErrorBox, fieldErrors, History, Input, KV, Loading, Modal, PageHeader, Select, Table, Tabs, Textarea, useApi, useToast } from '@/components/ui';
 import { api, brl, fmtDate, label, procNumber } from '@/lib/api';
@@ -25,6 +28,7 @@ export default function CaseDetail() {
   const [tab, setTab] = useState('resumo');
   const [status, setStatus] = useState<any>(null);
   const [jud, setJud] = useState<any>(null);
+  const [closing, setClosing] = useState(false);
   const [party, setParty] = useState<any>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   if (r.loading) return <Loading />;
@@ -33,7 +37,9 @@ export default function CaseDetail() {
   const tabs = [
     { key: 'resumo', label: 'Resumo' }, { key: 'partes', label: 'Partes', count: parties.length }, { key: 'processos', label: 'Processos', count: processes.length },
     { key: 'atividades', label: 'Atividades' }, { key: 'documentos', label: 'Documentos' }, { key: 'atendimento', label: 'Atendimento', count: attendances.length },
-    { key: 'honorarios', label: 'Honorários' }, { key: 'acesso', label: 'Acesso' }, { key: 'historico', label: 'Histórico' },
+    { key: 'honorarios', label: 'Honorários' },
+    ...(can('portal', 'view') ? [{ key: 'portal', label: 'Portal do cliente' }] : []), ...(can('ia', 'create') ? [{ key: 'ia', label: 'IA' }] : []),
+    { key: 'acesso', label: 'Acesso' }, { key: 'historico', label: 'Histórico' },
   ];
   return (
     <>
@@ -41,7 +47,8 @@ export default function CaseDetail() {
         subtitle={<span className="flex flex-wrap items-center gap-2"><Badge tone="blue">{label(c.status)}</Badge><span>Cliente: <Link className="text-action hover:underline" href={`/contatos/${client.id}`}>{client.name}</Link></span><span>· {label(c.visibility)}</span></span>}
         actions={can('casos', 'edit') && <>
           {can('processos', 'create') && !['concluido', 'arquivado'].includes(c.status) && <Button variant="secondary" onClick={() => setJud({ ...blankProcess(c.responsibleId), area: c.area ?? '', filedAt: '' })}>Judicializar</Button>}
-          <Button onClick={() => setStatus({ status: TRANSITIONS[c.status][0], reason: '', summary: '' })}>Alterar status</Button>
+          {!['concluido', 'arquivado'].includes(c.status) && <Button variant="secondary" onClick={() => setClosing(true)}>Concluir caso</Button>}
+          <Button onClick={() => setStatus({ status: TRANSITIONS[c.status].filter((s) => s !== 'concluido')[0], reason: '', summary: '' })}>Alterar status</Button>
         </>} />
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
       {tab === 'resumo' && (
@@ -75,7 +82,10 @@ export default function CaseDetail() {
       ))}
       {tab === 'acesso' && <Card title="Pessoas com acesso explícito"><p className="mb-3 text-sm text-slate-600">Acesso atual: {label(c.visibility)}. O responsável e administradores sempre acessam. Concessões valem para casos privados ou de equipe.</p>
         <AccessEditor path={`/cases/${id}/access`} grants={grants} onSaved={r.reload} canEdit={c.responsibleId === me!.user.id || me!.role === 'admin'} /></Card>}
+      {tab === 'portal' && <PortalUpdates caseId={c.id} />}
+      {tab === 'ia' && <AiPanel caseId={c.id} movements={[]} onDraft={() => setTab('portal')} />}
       {tab === 'historico' && <Card><History rows={history} /></Card>}
+      <ClosureModal type="case" id={id} open={closing} onClose={() => setClosing(false)} onDone={() => { setClosing(false); r.reload(); toast('Caso concluído'); }} />
 
       <Modal open={!!status} onClose={() => setStatus(null)} title="Alterar status"
         footer={<Button onClick={async () => {
@@ -83,7 +93,7 @@ export default function CaseDetail() {
           catch (e) { toast((e as Error).message, 'erro'); }
         }}>Confirmar</Button>}>
         {status && <div className="space-y-4">
-          <Select label="Novo status" value={status.status} onChange={(e) => setStatus({ ...status, status: e.target.value })} options={(TRANSITIONS[c.status] ?? []).map((s) => ({ value: s, label: label(s) }))} />
+          <Select label="Novo status" value={status.status} onChange={(e) => setStatus({ ...status, status: e.target.value })} options={(TRANSITIONS[c.status] ?? []).filter((s) => s !== 'concluido').map((s) => ({ value: s, label: label(s) }))} />
           <Textarea label="Motivo" required={['suspenso', 'concluido', 'arquivado'].includes(status.status)} value={status.reason} onChange={(e) => setStatus({ ...status, reason: e.target.value })} />
           {status.status === 'concluido' && <Textarea label="Resumo final" value={status.summary} onChange={(e) => setStatus({ ...status, summary: e.target.value })} />}
           <p className="text-xs text-slate-500">Arquivar não apaga documentos nem obrigações; a reabertura fica registrada.</p>

@@ -5,7 +5,10 @@ import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { AccessEditor } from '@/components/access-editor';
 import { ContactPicker } from '@/components/contact-picker';
+import { AiPanel } from '@/components/ai-panel';
+import { ArchiveModal, ClosureModal } from '@/components/closure';
 import { LinkedDocuments, LinkedFinance, LinkedWork } from '@/components/linked';
+import { PortalUpdates } from '@/components/portal-staff';
 import { useMembers } from '@/components/members';
 import { blankProcess, ProcessFields, toProcessBody } from '@/components/process-fields';
 import { useSession } from '@/components/session';
@@ -32,6 +35,7 @@ export default function ProcessDetail() {
   const linkResults = useApi(link && linkSearch.length >= 3 ? `/processes?q=${encodeURIComponent(linkSearch)}&pageSize=10` : null, [linkSearch]);
   const [close, setClose] = useState<any>(null);
   const [reopen, setReopen] = useState<string | null>(null);
+  const [archive, setArchive] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [syncing, setSyncing] = useState(false);
   if (r.loading) return <Loading />;
@@ -44,7 +48,9 @@ export default function ProcessDetail() {
   const tabs = [
     { key: 'resumo', label: 'Resumo' }, { key: 'andamentos', label: 'Andamentos', count: movements.length }, { key: 'partes', label: 'Partes', count: parties.filter((x: any) => !x.endedAt).length },
     { key: 'vinculos', label: 'Recursos e vínculos', count: links.length }, { key: 'monitoramento', label: 'Monitoramento' }, { key: 'acesso', label: 'Acesso' },
-    { key: 'prazos', label: 'Prazos e tarefas' }, { key: 'documentos', label: 'Documentos' }, { key: 'financeiro', label: 'Financeiro' }, { key: 'historico', label: 'Histórico' },
+    { key: 'prazos', label: 'Prazos e tarefas' }, { key: 'documentos', label: 'Documentos' }, { key: 'financeiro', label: 'Financeiro' },
+    ...(can('portal', 'view') ? [{ key: 'portal', label: 'Portal do cliente' }] : []), ...(can('ia', 'create') ? [{ key: 'ia', label: 'IA' }] : []),
+    { key: 'historico', label: 'Histórico' },
   ];
   return (
     <>
@@ -60,8 +66,8 @@ export default function ProcessDetail() {
         actions={<>
           {editable && <Button variant="secondary" onClick={() => setEdit({ ...blankProcess(p.responsibleId), ...Object.fromEntries(['court', 'organ', 'className', 'subject', 'phase', 'area'].map((k) => [k, p[k] ?? ''])), claimValue: p.claimValueCents ? (Number(p.claimValueCents) / 100).toFixed(2).replace('.', ',') : '', secret: p.secret, visibility: p.visibility, teamId: p.teamId ?? '', priority: p.priority, tags: (p.tags ?? []).join(', ') })}>Editar</Button>}
           {can('processos', 'approve') && (p.status === 'ativo'
-            ? <Button variant="secondary" onClick={() => setClose({ outcome: 'procedente', success: 'exito', decidedAt: today(), finalJudgmentAt: '', amount: '', reason: '', notes: '', stopMonitoring: true })}>Encerrar</Button>
-            : <Button variant="secondary" onClick={() => setReopen('')}>Reabrir</Button>)}
+            ? <Button variant="secondary" onClick={() => setClose(true)}>Encerrar</Button>
+            : <>{p.status === 'encerrado' && <Button variant="secondary" onClick={() => setArchive(true)}>Arquivar</Button>}<Button variant="secondary" onClick={() => setReopen('')}>Reabrir</Button></>)}
         </>} />
       {p.monitoring === 'falha' && (
         <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">
@@ -165,6 +171,8 @@ export default function ProcessDetail() {
       {tab === 'prazos' && <LinkedWork ctx={{ processId: p.id }} />}
       {tab === 'documentos' && <LinkedDocuments ctx={{ processId: p.id }} />}
       {tab === 'financeiro' && <LinkedFinance ctx={{ processId: p.id }} />}
+      {tab === 'portal' && <PortalUpdates processId={p.id} />}
+      {tab === 'ia' && <AiPanel processId={p.id} caseId={p.caseId} movements={movements} onDraft={() => setTab('portal')} />}
       {tab === 'historico' && <Card><History rows={history} /></Card>}
 
       <Modal open={!!edit} onClose={() => setEdit(null)} title="Editar processo" wide footer={<Button onClick={async () => {
@@ -196,23 +204,8 @@ export default function ProcessDetail() {
           ))}</ul>
         </div>}
       </Modal>
-      <Modal open={!!close} onClose={() => setClose(null)} title="Encerrar processo" footer={<Button onClick={async () => {
-        const body = { ...close, finalJudgmentAt: close.finalJudgmentAt || null, amountCents: close.amount ? Math.round(Number(close.amount.replace(/\./g, '').replace(',', '.')) * 100) : null, notes: close.notes || undefined };
-        delete body.amount;
-        try { const x = await api(`/processes/${id}/close`, { body }); setClose(null); r.reload(); toast(x.note); } catch (e) { setErrors(fieldErrors(e)); toast((e as Error).message, 'erro'); }
-      }}>Encerrar</Button>}>
-        {close && <div className="grid gap-4 sm:grid-cols-2">
-          <Select label="Desfecho" value={close.outcome} onChange={(e) => setClose({ ...close, outcome: e.target.value })} options={OUTCOMES.map((v) => ({ value: v, label: label(v) }))} />
-          <Select label="Êxito" value={close.success} onChange={(e) => setClose({ ...close, success: e.target.value })} options={['exito', 'parcial', 'sem_exito', 'nao_aplicavel'].map((v) => ({ value: v, label: label(v) }))} />
-          <Input label="Data da decisão" type="date" required value={close.decidedAt} onChange={(e) => setClose({ ...close, decidedAt: e.target.value })} />
-          <Input label="Trânsito em julgado" type="date" value={close.finalJudgmentAt} onChange={(e) => setClose({ ...close, finalJudgmentAt: e.target.value })} />
-          <Input label="Valor obtido (R$)" inputMode="decimal" value={close.amount} onChange={(e) => setClose({ ...close, amount: e.target.value })} />
-          <div className="sm:col-span-2"><Textarea label="Motivo do encerramento" required value={close.reason} error={errors.reason} onChange={(e) => setClose({ ...close, reason: e.target.value })} /></div>
-          <div className="sm:col-span-2"><Textarea label="Observações" value={close.notes} onChange={(e) => setClose({ ...close, notes: e.target.value })} /></div>
-          <div className="sm:col-span-2"><Checkbox label="Suspender o monitoramento" checked={close.stopMonitoring} onChange={(e) => setClose({ ...close, stopMonitoring: e.target.checked })} /></div>
-          <p className="text-xs text-slate-500 sm:col-span-2">O encerramento interno não equivale ao arquivamento judicial e não apaga histórico, documentos ou pendências financeiras.</p>
-        </div>}
-      </Modal>
+      <ClosureModal type="process" id={id} open={!!close} onClose={() => setClose(null)} onDone={(note) => { setClose(null); r.reload(); toast(note ?? 'Processo encerrado'); }} />
+      <ArchiveModal type="process" id={id} open={archive} onClose={() => setArchive(false)} onDone={(note) => { setArchive(false); r.reload(); toast(note ?? 'Arquivado'); }} />
       <Modal open={reopen !== null} onClose={() => setReopen(null)} title="Reabrir processo" footer={<Button onClick={async () => { if (await run(() => api(`/processes/${id}/reopen`, { body: { reason: reopen } }), 'Processo reaberto')) setReopen(null); }}>Reabrir</Button>}>
         <Textarea label="Motivo da reabertura" required value={reopen ?? ''} onChange={(e) => setReopen(e.target.value)} />
       </Modal>
