@@ -142,7 +142,7 @@ export class PublicationsService {
     const row = await tx.publication.create({
       data: {
         organizationId: orgId, source, externalId: p.externalId || null, oabId: o.oabId ?? null, availableAt: d(p.availableAt),
-        publishedAt: await this.publishedAt(tx, p), court: p.court, organ: p.organ, kind: p.kind, docType: p.docType, className: p.className,
+        publishedAt: await this.publishedAt(tx, orgId, p), court: p.court, organ: p.organ, kind: p.kind, docType: p.docType, className: p.className,
         cnj: p.cnj, processNumberRaw: p.processNumberRaw, text: p.text, link: p.link, recipients: p.recipients, lawyers: p.lawyers,
         raw: (p.raw ?? undefined) as Prisma.InputJsonValue | undefined, contentHash: p.contentHash, suggestedProcessId, linkStatus,
         assigneeId: o.assigneeId ?? null, relation, relatedId, relationReason, createdById: o.createdById ?? null,
@@ -161,9 +161,9 @@ export class PublicationsService {
   }
 
   /** Data considerada de publicação: 1º dia útil após a disponibilização (Lei 11.419/2006, art. 4º, § 3º). */
-  private async publishedAt(tx: Tx, p: NormalizedPublication) {
+  private async publishedAt(tx: Tx, orgId: string, p: NormalizedPublication) {
     try {
-      const r = calculateDeadline({ procedure: 'cpc', eventType: 'disponibilizacao_dje', eventDate: p.availableAt, days: 1, court: p.court, calendar: await approvedCalendar(tx) });
+      const r = calculateDeadline({ procedure: 'cpc', eventType: 'disponibilizacao_dje', eventDate: p.availableAt, days: 1, court: p.court, calendar: await approvedCalendar(tx, orgId) });
       return r.publicationDate ? d(r.publicationDate) : null;
     } catch {
       return null;

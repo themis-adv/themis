@@ -105,7 +105,7 @@ export class AiService {
       const r = await this.callModel(text, meta);
       const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
       const hay = norm(text);
-      const cal = await this.db.tenant(a, (tx) => approvedCalendar(tx));
+      const cal = await this.db.tenant(a, (tx) => approvedCalendar(tx, a.orgId));
       const prazos = r.output.prazos.map((p) => {
         const found = !!p.trechoBase && hay.includes(norm(p.trechoBase));
         let calculo: { finalDate: string; status: string } | null = null;

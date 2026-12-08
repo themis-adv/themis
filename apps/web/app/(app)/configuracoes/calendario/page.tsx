@@ -109,7 +109,7 @@ function ImportModal({ open, onClose, onDone }: { open: boolean; onClose: () => 
   const [v, setV] = useState({ scope: 'tribunal', court: '', locality: '', source: '', csv: '' });
   const set = (k: string) => (e: any) => setV({ ...v, [k]: k === 'court' ? e.target.value.toUpperCase() : e.target.value });
   const submit = async () => {
-    try { const x = await api('/calendar/import', { body: { ...v, court: v.court || null, locality: v.locality || null } }); toast(`${x.created} entrada(s) importada(s) como pendentes`); onDone(); }
+    try { const x = await api('/calendar/import', { body: { ...v, court: v.court || null, locality: v.locality || null } }); toast(`${x.imported} entrada(s) importada(s) como pendentes`); onDone(); }
     catch (e) { toast((e as Error).message, 'erro'); }
   };
   return (

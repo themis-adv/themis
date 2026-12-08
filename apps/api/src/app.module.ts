@@ -23,6 +23,7 @@ import { PublicationsWorker } from './publications/publications.worker';
 import { AgendaController } from './agenda/agenda.controller';
 import { AgendaService } from './agenda/agenda.service';
 import { RecurrenceWorker } from './tasks/recurrence.worker';
+import { DeadlineAlertsWorker } from './deadlines/alerts.worker';
 import { TasksController } from './tasks/tasks.controller';
 import { TasksService } from './tasks/tasks.service';
 import { WorkflowsService } from './tasks/workflows.service';
@@ -47,7 +48,7 @@ import { ProcessesService } from './processes/processes.service';
     CasesController, ProcessesController, IntegrationsController, DashboardController, AttachmentsController, DeadlinesController, PublicationsController, TasksController, AgendaController, AiController,
   ],
   providers: [
-    AuthService, OrgService, ContactsService, CrmService, CasesService, ProcessesService, MonitoringWorker, AttachmentsService, DeadlinesService, CalendarService, PublicationsService, PublicationsWorker, TasksService, WorkflowsService, RecurrenceWorker, AgendaService, AiService,
+    AuthService, OrgService, ContactsService, CrmService, CasesService, ProcessesService, MonitoringWorker, AttachmentsService, DeadlinesService, CalendarService, PublicationsService, PublicationsWorker, TasksService, WorkflowsService, RecurrenceWorker, DeadlineAlertsWorker, AgendaService, AiService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
   ],

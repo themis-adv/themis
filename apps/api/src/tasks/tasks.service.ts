@@ -355,7 +355,7 @@ export class TasksService {
   async generate(orgId: string, recurrenceId?: string, today = todayIso()) {
     return this.db.system(async (tx) => {
       const recs = await tx.taskRecurrence.findMany({ where: { organizationId: orgId, active: true, ...(recurrenceId ? { id: recurrenceId } : {}) } });
-      const cal = (await approvedCalendar(tx)).filter((c) => c.scope === 'nacional_extra');
+      const cal = (await approvedCalendar(tx, orgId)).filter((c) => c.scope === 'nacional_extra');
       let created = 0;
       for (const r of recs) {
         const occ = occurrences({ freq: r.freq as 'diaria', interval: r.interval, weekday: r.weekday, monthDay: r.monthDay, startDate: iso(r.startDate), endDate: r.endDate ? iso(r.endDate) : null, maxCount: r.maxCount, businessDaysOnly: r.businessDaysOnly }, addDays(today, LOOKAHEAD_DAYS), cal);

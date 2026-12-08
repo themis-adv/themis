@@ -44,8 +44,9 @@ export interface CreateDeadline extends CalcParams {
 /** Campos cuja alteração muda o cálculo: geram nova versão e anulam a validação humana (10.09). */
 const CRITICAL: (keyof CalcParams)[] = ['procedure', 'eventType', 'eventDate', 'days', 'doubled', 'doubledReason', 'court', 'locality', 'criminalUrgent'];
 
-export async function approvedCalendar(tx: Tx): Promise<CalendarDay[]> {
-  const rows = await tx.calendarEntry.findMany({ where: { status: 'aprovado' }, orderBy: { startDate: 'asc' } });
+/** Calendário aprovado do escritório. orgId é obrigatório: o filtro explícito protege também os fluxos em modo sistema (workers). */
+export async function approvedCalendar(tx: Tx, orgId: string): Promise<CalendarDay[]> {
+  const rows = await tx.calendarEntry.findMany({ where: { organizationId: orgId, status: 'aprovado' }, orderBy: { startDate: 'asc' } });
   return rows.map((r) => ({ scope: r.scope, court: r.court, locality: r.locality, startDate: iso(r.startDate), endDate: iso(r.endDate), kind: r.kind, description: r.description, source: r.source }));
 }
 
@@ -62,7 +63,7 @@ export class DeadlinesService {
   }
 
   preview(a: OrgContext, p: CalcParams) {
-    return this.db.tenant(a, async (tx) => this.calc(await approvedCalendar(tx), p));
+    return this.db.tenant(a, async (tx) => this.calc(await approvedCalendar(tx, a.orgId), p));
   }
 
   /** Data fatal efetiva = validada por pessoa; sem validação, a calculada é só referência. */
@@ -83,6 +84,35 @@ export class DeadlinesService {
     };
   }
 
+  /**
+   * Alertas graduados (10.06): ao entrar em atenção, urgente, crítico ou vencido, responsável e revisor recebem
+   * uma notificação por nível (deduplicada por data efetiva — se a data mudar, o ciclo recomeça).
+   * Executado pelo worker em modo sistema; o filtro por escritório é explícito.
+   */
+  async runAlerts(orgId: string, today = todayIso()) {
+    return this.db.system(async (tx) => {
+      const org = await tx.organization.findUnique({ where: { id: orgId }, select: { urgencyRules: true } });
+      const rules = rulesOf(org?.urgencyRules);
+      const cal = await approvedCalendar(tx, orgId);
+      const rows = await tx.deadline.findMany({ where: { organizationId: orgId, status: { notIn: [...CLOSED, 'protocolado'] } } });
+      const TEXT: Record<string, string> = { vencido: 'Prazo vencido', critico: 'Prazo crítico', urgente: 'Prazo urgente', atencao: 'Prazo se aproximando' };
+      let sent = 0;
+      for (const x of rows) {
+        const v = this.view(x, rules, cal, today);
+        if (!v.urgency || !TEXT[v.urgency] || !v.effectiveDate) continue;
+        const when = v.effectiveDate.split('-').reverse().join('/');
+        await this.notif.notify(tx, {
+          orgId, userIds: [x.responsibleId, x.reviewerId].filter((u): u is string => !!u), kind: 'prazo',
+          title: `${TEXT[v.urgency]}: ${x.title}`,
+          body: `${v.urgency === 'vencido' ? 'Venceu em' : 'Vence em'} ${when}${v.confirmed ? '' : ' (data calculada, ainda não validada)'}${v.businessDaysLeft != null && v.businessDaysLeft >= 0 ? ` — ${v.businessDaysLeft} dia(s) útil(eis)` : ''}.`,
+          link: `/prazos/${x.id}`, sourceType: 'deadline', sourceId: x.id, dedupKey: `deadline:${x.id}:alert:${v.urgency}:${v.effectiveDate}`,
+        });
+        sent++;
+      }
+      return { checked: rows.length, alerted: sent };
+    });
+  }
+
   /** Prazos abertos visíveis ao usuário, com urgência — usado pelo painel (02.01/02.02). */
   async openViews(tx: Tx, a: OrgContext) {
     const c = await this.ctx(tx, a.orgId);
@@ -92,7 +122,7 @@ export class DeadlinesService {
 
   private async ctx(tx: Tx, orgId: string) {
     const org = await tx.organization.findUnique({ where: { id: orgId }, select: { urgencyRules: true } });
-    return { rules: rulesOf(org?.urgencyRules), cal: await approvedCalendar(tx), today: todayIso() };
+    return { rules: rulesOf(org?.urgencyRules), cal: await approvedCalendar(tx, orgId), today: todayIso() };
   }
 
   private async get(tx: Tx, a: OrgContext, id: string) {
@@ -156,7 +186,7 @@ export class DeadlinesService {
       let court = b.court ?? null;
       if (!court && b.processId) court = (await tx.legalProcess.findFirst({ where: { id: b.processId }, select: { court: true } }))?.court ?? null;
       if (b.publicationId && !(await tx.publication.findFirst({ where: { id: b.publicationId }, select: { id: true } }))) throw new NotFoundException('Publicação não encontrada');
-      const cal = await approvedCalendar(tx);
+      const cal = await approvedCalendar(tx, a.orgId);
       const params: CalcParams = { procedure: b.procedure, eventType: b.eventType, eventDate: b.eventDate, days: b.days, doubled: b.doubled, doubledReason: b.doubledReason, court, locality: b.locality, criminalUrgent: b.criminalUrgent };
       const r = this.calc(cal, params);
       const internal = b.internalDaysBefore ? internalDate(r.finalDate, b.internalDaysBefore, cal, court) : null;
@@ -219,7 +249,7 @@ export class DeadlinesService {
       if (rev && rev === resp) throw new BadRequestException('Revisor deve ser diferente do responsável');
       let r: DeadlineResult | null = null;
       if (critical || b.internalDaysBefore !== undefined) {
-        const cal = await approvedCalendar(tx);
+        const cal = await approvedCalendar(tx, a.orgId);
         r = this.calc(cal, next);
         Object.assign(data, {
           procedure: next.procedure, eventType: next.eventType, eventDate: d(next.eventDate), days: next.days, doubled: !!next.doubled, doubledReason: next.doubledReason ?? null,
@@ -244,7 +274,7 @@ export class DeadlinesService {
     const x = await this.db.tenant(a, (tx) => this.get(tx, a, id));
     const input = ((x.calculation as { input?: CalcParams })?.input ?? {}) as Partial<CalcParams>;
     return this.db.tenant(a, async (tx) => {
-      const cal = await approvedCalendar(tx);
+      const cal = await approvedCalendar(tx, a.orgId);
       const params: CalcParams = { procedure: x.procedure as Procedure, eventType: x.eventType as EventType, eventDate: iso(x.eventDate), days: x.days, doubled: x.doubled, doubledReason: x.doubledReason, court: x.court, locality: x.locality, criminalUrgent: !!input.criminalUrgent };
       const r = this.calc(cal, params);
       const changed = r.finalDate !== ds(x.calculatedDate);

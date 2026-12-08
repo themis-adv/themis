@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
+import { DeadlinesService } from '../../src/deadlines/deadlines.service';
 import { createApp, FakeMail, invite, resetDb, signupAndLogin } from './helpers';
 
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
@@ -139,5 +140,21 @@ describe('Prazos (módulo 10) e calendário forense', () => {
     const cal = (await ag.get('/calendar?year=2026').expect(200)).body;
     expect(cal.rows.every((r: any) => r.status === 'pendente')).toBe(true);
     expect(cal.national.map((n: any) => n.date)).toContain('2026-11-20');
+  });
+  it('alertas graduados: um aviso por nível, sem repetir, e só do próprio escritório', async () => {
+    const a = await signupAndLogin(app, mail);
+    const b = await signupAndLogin(app, mail);
+    const svc = app.get(DeadlinesService);
+    const x = (await a.ag.post('/deadlines').send({ title: 'Réplica', procedure: 'cpc', eventType: 'intimacao', eventDate: '2026-03-02', days: 15, responsibleId: a.userId, requireReview: false }).expect(201)).body;
+    const alerts = async (ag: typeof a.ag) => (await ag.get('/notifications').expect(200)).body.rows.filter((n: any) => n.link === `/prazos/${x.id}` && /^Prazo/.test(n.title));
+    await svc.runAlerts(a.orgId, '2026-03-17'); // 5 dias úteis antes de 24/03 → atenção
+    await svc.runAlerts(a.orgId, '2026-03-17');
+    expect((await alerts(a.ag)).map((n: any) => n.title)).toEqual(['Prazo se aproximando: Réplica']);
+    await svc.runAlerts(a.orgId, '2026-03-23'); // 1 dia útil → crítico
+    await svc.runAlerts(a.orgId, '2026-03-30'); // vencido
+    expect((await alerts(a.ag)).map((n: any) => n.title).sort()).toEqual(['Prazo crítico: Réplica', 'Prazo se aproximando: Réplica', 'Prazo vencido: Réplica']);
+    expect((await alerts(a.ag))[0].body).toMatch(/ainda não validada/);
+    await svc.runAlerts(b.orgId, '2026-03-30');
+    expect((await b.ag.get('/notifications').expect(200)).body.rows.filter((n: any) => /Réplica/.test(n.title))).toHaveLength(0);
   });
 });

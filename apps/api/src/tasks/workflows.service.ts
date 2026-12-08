@@ -96,7 +96,7 @@ export class WorkflowsService {
         if (!(await memberCanSee(tx, a.orgId, u, b))) throw new BadRequestException('Uma das pessoas designadas não tem acesso ao caso/processo');
       }
       const run = await tx.workflowRun.create({ data: { organizationId: a.orgId, templateId: t.id, caseId: b.caseId, processId: b.processId, startedById: a.userId } });
-      const cal = (await approvedCalendar(tx)).filter((c) => c.scope === 'nacional_extra');
+      const cal = (await approvedCalendar(tx, a.orgId)).filter((c) => c.scope === 'nacional_extra');
       const base = b.baseDate ?? todayIso();
       const ids = new Map<string, string>();
       for (const s of steps) {
