@@ -72,7 +72,7 @@ function Deliveries() {
         <Table head={['Quando', 'Evento', 'Destino', 'Tentativas', 'Situação', 'Detalhe', '']}>{r.data.rows.map((d: any) => (
           <tr key={d.id}><td>{fmtDate(d.createdAt, true)}</td><td>{d.event?.type ?? '—'}</td><td>{d.target === 'webhook' ? 'Webhook' : 'Automação'}</td><td>{d.attempts}</td>
             <td><Badge tone={D_TONE[d.status]}>{label(d.status)}</Badge></td><td className="max-w-xs truncate text-xs" title={d.error ?? ''}>{d.error ?? (d.responseStatus ? `HTTP ${d.responseStatus}` : '')}</td>
-            <td>{can('configuracoes', 'edit') && ['falhou', 'descartada'].includes(d.status) && <Button size="sm" variant="ghost" onClick={async () => { try { await api(`/saas/deliveries/${d.id}/retry`, { body: {} }); toast('Reenfileirada'); r.reload(); } catch (e) { toast((e as Error).message, 'erro'); } }}>Reprocessar</Button>}</td></tr>
+            <td>{can('configuracoes', 'edit') && d.status === 'falhou' && <Button size="sm" variant="ghost" onClick={async () => { try { await api(`/saas/deliveries/${d.id}/retry`, { body: {} }); toast('Reenfileirada'); r.reload(); } catch (e) { toast((e as Error).message, 'erro'); } }}>Reprocessar</Button>}</td></tr>
         ))}</Table>
       )}
     </Card>

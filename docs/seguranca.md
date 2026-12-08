@@ -71,14 +71,31 @@ REVOKE UPDATE, DELETE, TRUNCATE ON "AuditLog" FROM themis_app;
 - **Financeiro:** valores em `DECIMAL`, aritmética em centavos inteiros; movimentos só por inserção; conciliação, estornos, baixas e envio de régua auditados.
 - **Segregação:** aprovar minuta exige outra pessoa; gerar contas a receber a partir do contrato exige permissão no financeiro; honorário de êxito exige confirmação explícita do evento.
 
+## Fase 5 — controles específicos
+
+- **Portal do cliente:** conta e sessão próprias (cookie `themis_portal`, `HttpOnly`, `SameSite=Lax`, 2 h sem uso), separadas das da equipe; rotas do portal não aceitam a sessão da equipe e vice-versa. Senha forte, bloqueio de 15 min após 5 tentativas, recuperação com resposta genérica (não revela se o e-mail existe) e link de 30 min de uso único. O cliente só alcança os casos/processos liberados a ele, e a liberação só aceita casos em que o contato é cliente/parte e processos em que é parte ou do seu caso. As consultas rodam com o contexto do escritório (RLS); documentos aparecem só se marcados como visíveis ao cliente, não sigilosos, e minutas só depois de revisadas. Suspender a conta encerra as sessões.
+- **Publicação para o cliente:** nada interno vai ao portal automaticamente; andamentos (inclusive os da IA) nascem como rascunho e só quem tem `portal:approve` publica.
+- **Link de acompanhamento:** token de 256 bits mostrado uma vez (só o hash no banco), validade de até 30 dias, seções escolhidas, revogação, limite de taxa, contagem de acessos; inválido, expirado ou revogado devolvem o mesmo `404`. `Referrer-Policy: same-origin` impede vazar o token para outros sites.
+- **Envio de arquivos pelo cliente:** mesma conferência de tipo e antivírus dos documentos; o pedido só aceita um envio por vez (trava no banco).
+- **Mensagens por e-mail:** só com base legal registrada no contato e sem opt-out; modelos aceitam apenas variáveis de texto, sem HTML.
+- **IA:** as fontes entram no prompt delimitadas (`<fonte id=…>`) e com instrução de tratá-las como dado, não como ordem. Cada citação devolvida é conferida no servidor (fonte existente e trecho literal) e marcada como verificada ou não. A IA não cria prazos, eventos nem publica nada: confirmação humana sempre; prazos detectados entram com dupla revisão e a data é do motor de prazos. Perguntas usam só o que o usuário pode ver. Documentos só vão à IA se o escritório permitir. O sistema guarda a saída e o hash da entrada, não o texto enviado; a retenção da saída é configurável e expurgada pelo worker. Limite mensal de tokens por plano. Pesquisa de jurisprudência não é oferecida, para não haver ementas inventadas.
+- **Relatórios e exportações:** cada relatório exige permissão no módulo de origem e respeita a visibilidade do usuário; CSV/XLSX com fórmulas neutralizadas; arquivo por 24 h, baixado só por quem gerou (ou administrador), com auditoria. O e-mail do agendamento leva só o link, que exige login; destinatários precisam ter acesso ao relatório.
+- **Encerramento:** pendência do checklist só passa com confirmação ou exceção justificada; o registro (`ClosureRecord`) não aceita `UPDATE`/`DELETE` pelo papel da aplicação.
+- **LGPD:** pedido de titular com avaliação obrigatória antes de executar; dever de guarda detectado impede exclusão total (só anonimização parcial); exportação do titular não inclui anotações internas, estratégia nem dados de terceiros. A portabilidade do escritório não inclui senhas, sessões, tokens, credenciais nem a trilha de auditoria.
+- **Webhooks de saída:** só HTTPS, sem usuário/senha na URL, e o endereço resolvido não pode ser interno/privado — conferido ao cadastrar **e de novo a cada entrega** (o DNS pode mudar); redirecionamentos não são seguidos; tempo limite de 10 s. Corpo assinado com HMAC-SHA256 e carimbo de tempo (`X-Themis-Signature: t=…,v1=…`); segredo criptografado, mostrado uma vez, trocável. Pausa automática após falhas seguidas.
+- **API pública:** chave `prefixo.segredo` mostrada uma vez (só o hash no banco), escopos mínimos, expiração e revogação; uso registrado; limite de 120 requisições/min; as consultas passam pelo RLS do escritório da chave.
+- **Plano:** limites verificados no servidor dentro da mesma transação do cadastro; só o operador da plataforma (`PLATFORM_ADMIN_EMAILS`) troca o plano.
+- **Métricas:** `GET /api/metrics` desligado sem `METRICS_TOKEN`; com ele, exige o token e não expõe dados de escritórios.
+
 ## Auditoria
 
 - Cada registro guarda `prevHash` e `hash = SHA-256(JSON canônico de [prevHash, escritório, autor, ação, entidade, id, mudanças, data])`, com bloqueio consultivo por escritório para manter a ordem.
 - Campos sensíveis (senha, token, segredo, documento, CPF/CNPJ, MFA) são mascarados antes de gravar.
 - `GET /api/audit/verify` percorre a cadeia e aponta o primeiro registro inconsistente. Testes cobrem adulteração e tentativa de alteração pela aplicação.
 
-## Dados e LGPD (estado atual)
+## Dados e LGPD
 
-- Exportação de contatos neutraliza fórmulas (`=`, `+`, `-`, `@`) para evitar injeção em planilhas.
-- Campo de base legal/consentimento no contato.
-- Pendentes: exportação e exclusão a pedido do titular, política de retenção (funções 19.05, 19.06, 20.07).
+- Exportações (contatos, relatórios) neutralizam fórmulas (`=`, `+`, `-`, `@`) para evitar injeção em planilhas.
+- Base legal/consentimento e opt-out de mensagens no contato; registro de finalidades, suboperadores, retenção e incidentes em Configurações › Privacidade e LGPD.
+- Pedidos de titulares (acesso, correção, exclusão, portabilidade, oposição, informação) com prazo de 15 dias, avaliação, execução e resposta auditadas.
+- Portabilidade completa do escritório (JSON/CSV + arquivos) para saída do sistema.

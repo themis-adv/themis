@@ -1,32 +1,32 @@
 # Matriz de requisitos — implementado × pendente
 
-Base: *Catálogo Funcional THEMIS*, edição 1.0 (20 módulos, 143 funções). Situação do código nesta entrega (fases 1, 3 e 4: fundação, núcleo, publicações, prazos, tarefas, agenda, documentos, contratos e financeiro).
+Base: *Catálogo Funcional THEMIS*, edição 1.0 (20 módulos, 143 funções). Situação do código nesta entrega (fases 1, 3, 4 e 5: fundação, núcleo, publicações, prazos, tarefas, agenda, documentos, contratos, financeiro, portal do cliente, IA, relatórios, encerramento/LGPD e administração SaaS).
 
 Legenda: ✅ implementado e coberto por testes · 🟡 parcial (o que falta está descrito) · ⏳ pendente (fase indicada) · 🚫 não suportado por falta de provedor autorizado.
 
-Fases seguintes propostas: **2** — verificação ao vivo do DataJud com chave, pendências parciais dos módulos 01–08; **3** — publicações, prazos, tarefas e agenda (09–12); **4** — documentos, contratos e financeiro (13–15); **5** — portal do cliente, IA (Claude), relatórios, encerramento/LGPD e administração SaaS (16–20).
+Fases entregues: **1** — fundação e núcleo (01–08); **3** — publicações, prazos, tarefas e agenda (09–12); **4** — documentos, contratos e financeiro (13–15); **5** — portal do cliente, IA, relatórios, encerramento/LGPD e administração SaaS (16–20). Próximo passo sugerido: verificação ao vivo das integrações com chaves reais (DataJud, DJEN em servidor no Brasil, Claude, ZapSign, Asaas) e as pendências listadas abaixo.
 
 ## Resumo
 
 | Situação | Funções |
 |---|---|
-| ✅ Implementado | 91 |
-| 🟡 Parcial | 27 |
-| ⏳ Pendente | 24 |
-| 🚫 Não suportado | 1 |
+| ✅ Implementado | 116 |
+| 🟡 Parcial | 21 |
+| ⏳ Pendente | 4 |
+| 🚫 Não suportado | 2 |
 | **Total** | **143** |
 
 ### Integrações reais — estado honesto
 
 - **DataJud (CNJ):** conector implementado contra a API pública real (`POST /api_publica_{tribunal}/_search`, cabeçalho `Authorization: APIKey …`). Testado com respostas gravadas no formato oficial; **não verificado ao vivo** porque a chave pública não foi configurada neste ambiente. Com `DATAJUD_API_KEY` definida, consulta, importação e monitoramento passam a funcionar sem mudança de código.
 - **DJEN (publicações por OAB):** conector implementado contra a API pública de comunicações processuais (`comunicaapi.pje.jus.br`), testado com respostas no formato esperado. **Não verificado ao vivo:** a API bloqueia acessos de fora do Brasil, e o ambiente de desenvolvimento está fora do país. Em servidor no Brasil, a captura funciona sem mudança de código; os nomes de campos são lidos de forma defensiva e itens fora do formato são contados e ignorados (nunca inventados).
-- **Claude API (triagem de publicações):** implementada com o SDK oficial e saída estruturada; testada com modelo simulado. **Não verificada ao vivo** porque a chave não foi configurada neste ambiente. Com `ANTHROPIC_API_KEY`, funciona sem mudança de código.
+- **Claude API (triagem de publicações e funções do módulo 17):** implementada com o SDK oficial e saída estruturada, com citações conferidas e proteção contra instruções embutidas nas fontes; testada com modelo simulado. **Não verificada ao vivo** porque a chave não foi configurada neste ambiente. Com `ANTHROPIC_API_KEY`, funciona sem mudança de código.
 - **Agenda externa:** exportação iCalendar real (somente leitura). Sincronização bidirecional com Google/Outlook não implementada.
 - **ZapSign (assinatura eletrônica):** conector real (criação de documento, consulta, lembrete, cancelamento, download do PDF assinado) e webhook autenticado por token. Testado contra um servidor que imita a API; **não verificado ao vivo** porque a API da ZapSign não estava acessível no ambiente de desenvolvimento. Os nomes dos eventos de webhook seguem a documentação pública e não foram conferidos com uma conta real. Cada escritório conecta a própria chave (sandbox ou produção).
 - **Asaas (boleto, Pix, cartão):** conector real (cliente, cobrança, consulta, cancelamento, estorno) e webhook autenticado pelo cabeçalho `asaas-access-token`, sempre reconsultando a cobrança na API antes de dar baixa. Mesma situação: testado com servidor simulado, **não verificado ao vivo**. Nenhum pagamento é simulado: sem conta conectada, a emissão falha com a orientação.
 - **Antivírus (ClamAV):** protocolo `INSTREAM` real quando `CLAMAV_HOST` existe; sem ele, arquivos ficam “não verificado”.
 - **Google Drive:** planejado (13.07), não implementado.
-- **Domicílio Judicial Eletrônico, busca de processos por OAB, credenciais de tribunal, NFS-e, SMS/WhatsApp, transcrição:** não há conector; o sistema informa isso em vez de simular.
+- **Domicílio Judicial Eletrônico, busca de processos por OAB, credenciais de tribunal, NFS-e, SMS/WhatsApp, transcrição de áudio, base de jurisprudência, cobrança da assinatura do THEMIS:** não há conector; o sistema informa isso em vez de simular.
 - **E-mail:** SMTP real (Mailpit no ambiente local).
 
 ## 01 — Identidade, entrada e configuração
@@ -81,7 +81,7 @@ Fases seguintes propostas: **2** — verificação ao vivo do DataJud com chave,
 | 05.03 | Atendimento e consulta jurídica | ✅ Implementado | Atendimento presencial/vídeo/telefone, pago exige valor, notas confidenciais visíveis só ao autor/admin. Cobrança do atendimento: lançar no financeiro e emitir pela Asaas (sem geração automática a partir do atendimento). | `/crm/atendimentos` |
 | 05.04 | Propostas de honorários | 🟡 Parcial | Propostas versionadas (anterior vira “substituída”), status e aviso de que proposta aceita não substitui contrato. Geração de PDF e envio: pendentes. | ficha do lead |
 | 05.05 | Conversão de atendimento em caso | ✅ Implementado | Conversão reaproveita o contato (sem duplicar), cria caso numerado e mantém o vínculo de origem. | ficha do lead |
-| 05.06 | Perfil profissional e comunidade | ⏳ Pendente | Perfil profissional público e comunidade: fase 5 (exige revisão ética/OAB de publicidade). | — |
+| 05.06 | Perfil profissional e comunidade | ⏳ Pendente | Perfil profissional público e comunidade: fora das fases 1–5; exige revisão ética/OAB de publicidade antes de construir. | — |
 | 05.07 | Indicação e origem de contratação | ✅ Implementado | Origem e detalhe da indicação no lead; relatório de conversão por origem e coorte. | `/crm/relatorio` |
 
 ## 06 — Casos jurídicos extrajudiciais
@@ -116,7 +116,7 @@ Fases seguintes propostas: **2** — verificação ao vivo do DataJud com chave,
 |---|---|---|---|---|
 | 08.01 | Catálogo de tribunais suportados | ✅ Implementado | Catálogo gerado da mesma tabela de tribunais usada pelo conector (STJ, TST, STM, TRFs, TJs, TRTs, TREs, TJMs); indica se já houve consulta real. | `/configuracoes/integracoes` |
 | 08.02 | Consulta periódica de movimentos | ✅ Implementado | Fila BullMQ com job periódico, idempotência por janela, 3 tentativas com backoff, limite de taxa e fila de falhas. Não verificado ao vivo (sem chave). | worker da API |
-| 08.03 | Credenciais judiciais e certificado A1 | ⏳ Pendente | Credenciais de tribunal e certificado A1: fase 5. Já existe criptografia AES-256-GCM (`SECRETS_KEY`) para o cofre. | — |
+| 08.03 | Credenciais judiciais e certificado A1 | ⏳ Pendente | Credenciais de tribunal e certificado A1: fora das fases 1–5 (exige conector de tribunal autorizado). Já existe criptografia AES-256-GCM (`SECRETS_KEY`) para o cofre. | — |
 | 08.04 | Status de monitoramento | ✅ Implementado | Status pendente/ativo/falha/pausado/não suportado/não monitorado, com motivo, última tentativa e última captura válida. | ficha e lista |
 | 08.05 | Deduplicação de andamentos | ✅ Implementado | Hash de código + data/hora + descrição + complementos; índice único por processo; payload bruto guardado. | — |
 | 08.06 | Histórico e reconciliação | 🟡 Parcial | Histórico de execuções por processo e geral. Reconciliação assistida entre andamento manual e capturado: pendente. | `/configuracoes/integracoes` |
@@ -217,57 +217,57 @@ Fases seguintes propostas: **2** — verificação ao vivo do DataJud com chave,
 
 | ID | Função | Situação | Observações | Onde |
 |---|---|---|---|---|
-| 16.01 | Portal seguro do cliente | ⏳ Pendente | Fase 5. | — |
-| 16.02 | Página compartilhável por link | ⏳ Pendente | Fase 5. | — |
-| 16.03 | Publicação seletiva de andamento | ⏳ Pendente | Fase 5. | — |
-| 16.04 | Recebimento de arquivos pelo cliente | ⏳ Pendente | Fase 5. | — |
-| 16.05 | Mensagens e atualizações | ⏳ Pendente | Fase 5. | — |
-| 16.06 | Cobranças e assinaturas no portal | ⏳ Pendente | Fase 5. | — |
+| 16.01 | Portal seguro do cliente | ✅ Implementado | Conta própria do cliente (separada da equipe) por convite de 7 dias; senha forte, bloqueio após 5 tentativas, sessão de 2 h ociosa em cookie próprio; acesso só ao que foi liberado (casos/processos do próprio cliente); suspensão encerra sessões; vários escritórios com o mesmo e-mail. Isolamento verificado no banco (RLS) e por teste. | `/portal`, `/portal-cliente` |
+| 16.02 | Página compartilhável por link | ✅ Implementado | Link de visão restrita por processo/caso com validade de até 30 dias, seções escolhidas (situação, andamentos publicados, audiências, documentos visíveis ao cliente), contagem de acessos e revogação; token guardado só como hash; qualquer falha devolve o mesmo 404. | `/acompanhamento/{token}` |
+| 16.03 | Publicação seletiva de andamento | ✅ Implementado | Andamento para o cliente nasce como rascunho (manual ou gerado pela IA) e só é publicado por quem tem permissão de aprovação; retirada com motivo; nada interno vai ao portal automaticamente. | aba Portal do processo/caso |
+| 16.04 | Recebimento de arquivos pelo cliente | ✅ Implementado | Pedido de documento com prazo e aviso; envio pelo portal com verificação antivírus (ClamAV quando configurado), registro como documento de origem "cliente"; aceite, recusa com motivo (reabre o pedido) ou cancelamento. | `/portal/pedidos`, `/portal-cliente` |
+| 16.05 | Mensagens e atualizações | 🟡 Parcial | Conversa pelo portal e envio por e-mail (só com base legal registrada e sem opt-out), modelos com variáveis, leitura registrada, aviso por e-mail de nova mensagem. WhatsApp/SMS: sem provedor integrado. | `/portal/mensagens`, `/portal-cliente` |
+| 16.06 | Cobranças e assinaturas no portal | ✅ Implementado | O cliente vê só o próprio link de assinatura (ZapSign) e as cobranças em aberto (Asaas) já emitidas; o pagamento ocorre no ambiente do provedor. Nada é simulado: sem integração conectada, não há link. | `/portal/financeiro` |
 
 ## 17 — IA jurídica e produtividade
 
 | ID | Função | Situação | Observações | Onde |
 |---|---|---|---|---|
-| 17.01 | Resumo de movimentações e intimações | ⏳ Pendente | Fase 5. | — |
-| 17.02 | Detecção de prazos e audiências | ⏳ Pendente | Fase 5. | — |
-| 17.03 | Tradução de juridiquês | ⏳ Pendente | Fase 5. | — |
-| 17.04 | Elaboração assistida de peças | ⏳ Pendente | Fase 5. | — |
-| 17.05 | Pesquisa jurisprudencial assistida | ⏳ Pendente | Fase 5. | — |
-| 17.06 | Transcrição e resumo de reunião | ⏳ Pendente | Fase 5. | — |
-| 17.07 | IA contextual por processo | ⏳ Pendente | Fase 5. | — |
-| 17.08 | Centro de custos e governança de IA | ⏳ Pendente | Fase 5. | — |
+| 17.01 | Resumo de movimentações e intimações | ✅ Implementado | Resumo com fontes citadas; cada citação é conferida (fonte existente e trecho literal) e marcada como verificada ou não; entrada tratada como dado (proteção contra instruções embutidas). | aba IA do processo |
+| 17.02 | Detecção de prazos e audiências | ✅ Implementado | A IA só extrai fatos; a data é calculada pelo motor de prazos com o calendário forense; nada entra na agenda sem confirmação humana e todo prazo criado exige dupla revisão. | aba IA do processo |
+| 17.03 | Tradução de juridiquês | ✅ Implementado | Explicação ao cliente gerada como rascunho de andamento, que só chega ao portal após aprovação. | aba IA → aba Portal |
+| 17.04 | Elaboração assistida de peças | ✅ Implementado | Primeira versão como minuta marcada "gerada por IA", em revisão obrigatória; documentos só são enviados à IA se a política do escritório permitir. | aba IA do processo/caso |
+| 17.05 | Pesquisa jurisprudencial assistida | 🚫 Não suportado | Sem base de jurisprudência licenciada integrada; para não haver ementas inventadas, a função não é oferecida. | — |
+| 17.06 | Transcrição e resumo de reunião | 🟡 Parcial | Resumo de reunião a partir de texto colado, com consentimento registrado; o texto bruto não é guardado. Transcrição de áudio: planejada (sem provedor de transcrição integrado). | API `/ai/meetings` |
+| 17.07 | IA contextual por processo | ✅ Implementado | Perguntas sobre o processo ou caso respondidas só com o que o usuário pode ver (andamentos, publicações, prazos, eventos e documentos não restritos), com citação conferida de cada fonte. | aba IA do processo/caso |
+| 17.08 | Centro de custos e governança de IA | ✅ Implementado | Consumo por função, modelo, pessoa e equipe; limite mensal de tokens por plano; funções desativáveis; retenção configurável com expurgo automático; registro de uso; aviso de tratamento de dados. | `/configuracoes/ia` |
 
 ## 18 — Relatórios, indicadores e produtividade
 
 | ID | Função | Situação | Observações | Onde |
 |---|---|---|---|---|
-| 18.01 | Painel gerencial de processos | 🟡 Parcial | Contadores no painel (ativos, monitorados, casos por status). Painel gerencial com filtros: pendente. | `/painel` |
-| 18.02 | Relatórios de tarefas e SLA | ⏳ Pendente | Fase 5. | — |
+| 18.01 | Painel gerencial de processos | ✅ Implementado | Relatório de carteira por situação, área, tribunal, fase e responsável, com filtros e base (ativos, cadastrados ou encerrados no período), respeitando a visibilidade do usuário. | `/relatorios` |
+| 18.02 | Relatórios de tarefas e SLA | ✅ Implementado | Pendentes, em revisão, concluídas no prazo, atrasadas, tempo médio, devoluções na aprovação, bloqueios; por responsável e equipe. | `/relatorios` |
 | 18.03 | Relatórios de atendimentos e CRM | ✅ Implementado | Conversão do funil por coorte e por origem. | `/crm/relatorio` |
-| 18.04 | Relatórios financeiros | ⏳ Pendente | Fase 5. | — |
-| 18.05 | Relatório de êxito e encerramento | ⏳ Pendente | Fase 5. | — |
-| 18.06 | Exportação de dados e agendamento | 🟡 Parcial | Exportação CSV de contatos. Demais exportações e agendamento: pendentes. | `/contatos` |
+| 18.04 | Relatórios financeiros | ✅ Implementado | Receita projetada × recebida, despesas, atraso, recursos de clientes (separados da receita) e rentabilidade por caso. | `/relatorios` |
+| 18.05 | Relatório de êxito e encerramento | ✅ Implementado | Encerrados no período por resultado e êxito, resultado econômico informado e honorários efetivamente recebidos, com aviso de que a classificação não substitui a decisão. | `/relatorios` |
+| 18.06 | Exportação de dados e agendamento | ✅ Implementado | Exportação CSV, XLSX e PDF (fórmulas neutralizadas), arquivo por 24 h com download autenticado e auditado; envio semanal/mensal que manda só o link, para destinatários com acesso ao relatório. | `/relatorios` |
 
 ## 19 — Encerramento, histórico e continuidade
 
 | ID | Função | Situação | Observações | Onde |
 |---|---|---|---|---|
-| 19.01 | Checklist de encerramento | 🟡 Parcial | Mudança de status do caso lista pendências antes de concluir. Checklist configurável: pendente. | `/casos/{id}` |
+| 19.01 | Checklist de encerramento | ✅ Implementado | Verificação automática de prazos, tarefas, honorários, documentos, comunicação e processos do caso, mais itens manuais configuráveis; pendência exige confirmação ou exceção justificada; registro imutável. | botão Encerrar; `/configuracoes/encerramento` |
 | 19.02 | Resultado judicial detalhado | ✅ Implementado | Resultado do processo com desfecho, êxito, decisão, trânsito em julgado e valor. | `/processos/{id}` |
 | 19.03 | Arquivamento administrativo | ✅ Implementado | Arquivamento interno de caso/processo sem apagar dados; histórico mantido. | fichas |
 | 19.04 | Reabertura e reativação | ✅ Implementado | Reabertura de caso e processo com motivo auditado; resultado anterior preservado no log. | fichas |
-| 19.05 | Exportação para saída do sistema | ⏳ Pendente | Fase 5. | — |
-| 19.06 | Exclusão e retenção LGPD | ⏳ Pendente | Fase 5. | — |
+| 19.05 | Exportação para saída do sistema | ✅ Implementado | Portabilidade completa do escritório em ZIP (JSON e CSV por tabela, LEIAME com as relações, arquivos dos documentos), em segundo plano, sem senhas, sessões, credenciais nem auditoria. | `/configuracoes/lgpd` › Portabilidade |
+| 19.06 | Exclusão e retenção LGPD | ✅ Implementado | Pedido de titular com prazo de 15 dias, avaliação da base jurídica, detecção de dever de guarda (casos, processos, contratos, financeiro) que impede exclusão total e permite anonimização parcial; oposição; exportação dos dados do titular; resposta por e-mail. | `/configuracoes/lgpd` › Pedidos |
 
 ## 20 — Segurança, integrações e administração SaaS
 
 | ID | Função | Situação | Observações | Onde |
 |---|---|---|---|---|
 | 20.01 | Multi-tenant e isolamento | ✅ Implementado | PostgreSQL RLS com FORCE em todas as tabelas de negócio; aplicação conecta como papel sem privilégio de dono; contexto por transação; testes de isolamento. | — |
-| 20.02 | Cofre de credenciais e webhooks | 🟡 Parcial | Criptografia de segredos (AES-256-GCM) pronta. Interface de cofre e webhooks: pendentes. | — |
-| 20.03 | Fila de eventos e automações | 🟡 Parcial | Fila Redis/BullMQ em uso para monitoramento. Automações configuráveis: pendentes. | — |
-| 20.04 | Monitoramento e observabilidade | 🟡 Parcial | Health check, request-id em logs e respostas de erro, erros 500 sem detalhes internos. Métricas/alertas externos: pendentes. | `/api/health` |
-| 20.05 | Backups e restauração | ⏳ Pendente | Backups e restauração: procedimento descrito em `docs/operacao.md`; automação gerenciada: pendente. | — |
-| 20.06 | Assinaturas comerciais e limites | 🟡 Parcial | Limites por escritório (usuários e processos) verificados no servidor. Cobrança de assinatura: pendente. | — |
-| 20.07 | LGPD, consentimentos e governança | 🟡 Parcial | Campo de base legal/consentimento no contato e mascaramento no log. Exportação/exclusão do titular: pendentes (19.05/19.06). | — |
-| 20.08 | API pública e importador | 🟡 Parcial | Importador CSV/XLSX de contatos. API pública com chaves: pendente. | — |
+| 20.02 | Cofre de credenciais e webhooks | ✅ Implementado | Segredos criptografados (AES-256-GCM); webhooks só HTTPS para endereços públicos, assinatura HMAC com carimbo de tempo, troca de segredo, teste, pausa automática após falhas. | `/configuracoes/api` |
+| 20.03 | Fila de eventos e automações | ✅ Implementado | Eventos de domínio gravados na mesma transação (outbox) e processados pela fila; automações "quando → então" (criar tarefa, notificar); entregas com novas tentativas, fila de falhas e reprocessamento. | `/configuracoes/automacoes` |
+| 20.04 | Monitoramento e observabilidade | ✅ Implementado | Painel de saúde (conectores, filas, webhooks, provedores), métricas no formato Prometheus protegidas por token, alertas aos administradores a cada 15 min. | `/configuracoes/saude`, `/api/metrics` |
+| 20.05 | Backups e restauração | ✅ Implementado | Scripts de backup cifrado (AES-256, chave por senha) com somas de verificação e retenção, e teste de restauração em banco isolado que confere tabelas, RLS e migrações e mede o tempo. Agendamento fica a cargo do servidor (cron). | `infra/backup` |
+| 20.06 | Assinaturas comerciais e limites | 🟡 Parcial | Planos com limites (usuários, processos, armazenamento, contas do portal, tokens de IA) verificados no servidor; troca de plano pelo operador da plataforma sem apagar dados. Cobrança da assinatura: não integrada. | `/configuracoes/plano` |
+| 20.07 | LGPD, consentimentos e governança | ✅ Implementado | Registro de finalidades, suboperadores (pré-cadastrados), retenção e incidentes; indicadores de contatos sem base legal; registro de exportações; pedidos de titulares (19.06). | `/configuracoes/lgpd` |
+| 20.08 | API pública e importador | ✅ Implementado | API REST `/api/v1` com chaves por escopo (só hash guardado), expiração, revogação e OpenAPI; importador CSV/XLSX de contatos. | `/configuracoes/api` |

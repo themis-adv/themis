@@ -16,19 +16,20 @@ Navegador ──HTTPS──▶ Web (Next.js 15, React 19)  ──/api/* (mesma o
                                                                              │   └─ Disco/volume de anexos e documentos (STORAGE_DIR)
                                                                              └─ Workers (mesmo processo; ENABLE_WORKER=1): monitoramento DataJud,
                                                                                 captura DJEN, tarefas recorrentes, alertas de prazo,
-                                                                                régua de cobrança e sincronização com provedores
+                                                                                régua de cobrança, sincronização com provedores e
+                                                                                fila fase5 (automações/webhooks, alertas, relatórios, limpeza)
 ```
 
 Monorepo pnpm:
 
 | Pasta | Conteúdo |
 |---|---|
-| `apps/api` | API NestJS: módulos `auth`, `org`, `contacts`, `crm`, `cases`, `processes`, `integrations`, `dashboard`, `notifications`, `publications`, `deadlines`, `tasks`, `agenda`, `ai`, `attachments`, `documents`, `contracts`, `finance`, `providers`, `common` |
+| `apps/api` | API NestJS: módulos `auth`, `org`, `contacts`, `crm`, `cases`, `processes`, `integrations`, `dashboard`, `notifications`, `publications`, `deadlines`, `tasks`, `agenda`, `ai`, `attachments`, `documents`, `contracts`, `finance`, `providers`, `portal`, `reports`, `closure`, `lgpd`, `saas`, `common` |
 | `apps/api/prisma` | Esquema, migrações (inclui o SQL de RLS) e seed de demonstração |
 | `apps/api/test` | Testes unitários e de integração (API real + PostgreSQL real) |
 | `apps/web` | Next.js (App Router), Tailwind v4, componentes acessíveis próprios |
 | `apps/web/e2e` | Teste de fumaça ponta a ponta no navegador (Playwright) |
-| `infra/` | Inicialização do PostgreSQL (papéis) |
+| `infra/` | Inicialização do PostgreSQL (papéis) e scripts de backup cifrado e teste de restauração |
 | `docs/` | Esta documentação |
 
 ## Decisões
@@ -45,6 +46,9 @@ Monorepo pnpm:
 
 - **Motor de prazos determinístico** (`deadlines/engine.ts`): funções puras sobre datas `AAAA-MM-DD`, sem fuso nem relógio. Regras CPC/CLT/JEC (dias úteis, recesso de 20/12 a 20/01), CPP (dias corridos, Súmula 310, art. 798-A) e corridos. Feriados nacionais calculados (inclui Sexta-feira Santa e 20/11 desde 2024); feriados locais e suspensões só entram após aprovação no calendário forense do escritório. O resultado traz passo a passo, dias pulados, fundamentos, avisos e versão do motor (`ENGINE_VERSION`). O cálculo é **provisório** até existir uma entrada “calendário conferido” aprovada para o tribunal em cada ano envolvido.
 - **IA só sugere:** a triagem por IA nunca cria prazo nem altera a publicação. Os trechos citados são conferidos literalmente contra o texto original; quando não batem, a confiança cai para “baixa”. Datas sugeridas são recalculadas pelo motor. A decisão (aceitar/rejeitar) é humana e auditada.
+- **Portal do cliente como outro tipo de sessão:** conta (`PortalAccount`) e sessão (`PortalSession`) separadas das da equipe, com seu próprio guarda (`@PortalRoute`). As consultas do portal rodam no contexto RLS do escritório da conta, com um usuário nulo, e sempre filtradas pelas liberações (`PortalGrant`).
+- **Eventos de domínio com outbox:** serviços gravam `DomainEvent` na mesma transação da mudança (`emit`); o worker transforma cada evento em `Delivery` para webhooks e automações, com novas tentativas (1, 4, 16, 64 min) e fila de falhas. Nada se perde se a entrega falhar.
+- **IA genérica com saída estruturada:** `AiService.callStructured(esquema, …)` usa o SDK oficial com esquema Zod; cada função do módulo 17 monta fontes delimitadas, valida a resposta e confere as citações no servidor. Tudo fica em `AiAnalysis` (modelo, versão do prompt, hash da entrada, consumo) para a governança.
 - **Fuso horário:** datas de calendário em `DATE` sem fuso; compromissos e vencimentos de tarefa em UTC, exibidos em `America/Sao_Paulo` (`ORG_TIMEZONE`).
 
 ## Modelo de dados (principais tabelas)
@@ -74,6 +78,12 @@ Monorepo pnpm:
 | `FinAccount`, `FinCategory`, `CostCenter` | escritório | Categorias versionadas; desativar em vez de apagar quando há lançamentos |
 | `FinEntry`, `FinMovement`, `StatementLine` | escritório | Previsto × realizado × conciliado; valores `DECIMAL(14,2)`; movimentos só por inserção (estorno é outro movimento) |
 | `FeeAgreement`, `TimeEntry`, `Invoice`, `Charge`, `DunningRule`, `DunningSend` | escritório | Honorários, horas com aprovação, faturas (não são nota fiscal), cobranças no provedor e envios da régua |
+| `PortalAccount`, `PortalToken`, `PortalSession`, `PortalGrant` | escritório | Conta do cliente (senha própria, bloqueio), tokens de convite/recuperação e sessões só por hash, liberações por caso/processo |
+| `PortalUpdate`, `DocRequest`, `Message`, `MessageTemplate`, `CaseShareLink` | escritório | Andamentos para o cliente (rascunho/publicado/retirado), pedidos de documento, mensagens por canal, modelos e links de acompanhamento (hash do token) |
+| `ExportFile`, `ReportSchedule` | escritório | Arquivos gerados (relatórios, titular, portabilidade) com validade e contagem de downloads; envios agendados |
+| `ClosureRecord` | escritório | Registro do encerramento com itens, confirmações e exceções; sem `UPDATE`/`DELETE` |
+| `DataSubjectRequest`, `LgpdRecord` | escritório | Pedidos de titulares (número, prazo, avaliação, ações, resposta) e registros de tratamento |
+| `ApiKey`, `WebhookEndpoint`, `DomainEvent`, `AutomationRule`, `Delivery` | escritório | Chaves da API (hash), webhooks (segredo criptografado), eventos (outbox), regras de automação e entregas com tentativas |
 
 ## Fluxo do monitoramento DataJud
 
@@ -105,3 +115,23 @@ O worker `deadline-alerts` roda de hora em hora. Para cada prazo aberto, calcula
 1. Lançamento a receber → `charge`: cria ou reaproveita o cliente na Asaas e emite a cobrança (boleto, Pix ou cartão) com o valor e o vencimento do lançamento, que ficam travados enquanto a cobrança estiver ativa.
 2. Um webhook `PAYMENT_*` não é aplicado pelo corpo: a API consulta a cobrança na Asaas (fonte da verdade) e só então registra o `FinMovement` de pagamento (único pelo id do pagamento) ou o estorno, quando o reembolso está concluído. Estados intermediários de reembolso/contestação não mudam o caixa. Cobrança não emitida pelo THEMIS é ignorada.
 3. O worker atualiza cobranças `pendente`/`vencida` a cada 30 min e roda a régua de cobrança uma vez por dia (12h UTC), respeitando intervalo mínimo, limite por lançamento e opt-out do contato.
+
+## Portal do cliente
+
+1. A equipe convida um contato com e-mail e escolhe o que ele verá (casos e processos dele). O convite vale 7 dias; o cliente cria a senha em `/portal/convite`.
+2. O cliente entra em `/portal/entrar`; o cookie `themis_portal` aponta para uma `PortalSession` (só o hash do token no banco).
+3. Cada requisição do portal recalcula o escopo (casos liberados + processos liberados ou desses casos) e só devolve o que está nesse escopo e foi publicado/liberado.
+4. O que o cliente faz (enviar arquivo, mensagem) vira registro normal do escritório (documento de origem “cliente”, mensagem de entrada), gera evento de domínio e avisa o responsável.
+
+## IA (módulo 17)
+
+1. A pessoa escolhe as fontes (andamentos, publicações, documentos) ou faz uma pergunta; o servidor busca só o que ela pode ver e monta `<fonte id="F1" …>`.
+2. `guard` confere função ativa, chave configurada e limite de tokens do plano.
+3. A resposta estruturada é validada; cada citação é conferida (fonte existe e o trecho aparece no texto) e marcada.
+4. Nada vira prazo, evento, publicação ou documento final sem uma pessoa: prazos detectados passam pelo motor de prazos e pela dupla revisão; texto ao cliente vira rascunho; peça vira minuta em revisão.
+5. O worker expurga saídas fora da retenção configurada pelo escritório.
+
+## Worker da fase 5
+
+Fila `fase5` (BullMQ, `ENABLE_WORKER=1`): entregas pendentes a cada 30 s, alertas operacionais a cada 15 min, relatórios agendados no minuto 5 de cada hora e limpeza diária (exportações vencidas e seus arquivos, sessões e tokens antigos do portal, saídas de IA fora da retenção).
+

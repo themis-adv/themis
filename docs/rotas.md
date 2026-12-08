@@ -14,6 +14,23 @@ Todas as telas autenticadas usam a mesma estrutura: menu lateral por permissão,
 | `/convite?token=` | Aceite de convite (conta nova ou existente) | 03.01 |
 | `/escritorios` | Escolha do escritório ativo | 01.04 |
 | `/compartilhado/{token}` | Documentos compartilhados com o cliente: baixar e, se permitido, enviar arquivo (link com expiração, `noindex`) | 13.06 |
+| `/acompanhamento/{token}` | Visão restrita de um processo/caso: só as seções escolhidas pelo escritório, até a validade | 16.02 |
+
+## Portal do cliente
+
+Sessão própria do cliente (não é a da equipe). Navegação própria, sem nada interno do escritório.
+
+| Rota | Tela | Funções |
+|---|---|---|
+| `/portal/entrar` | Login do cliente (escolha do escritório quando o e-mail tem conta em mais de um) | 16.01 |
+| `/portal/convite?token=` | Criar senha pelo convite ou pela recuperação | 16.01 |
+| `/portal/recuperar` | Pedir link de nova senha | 16.01 |
+| `/portal` | Início: processos liberados, últimas atualizações, mensagens e pedidos pendentes | 16.01, 16.03 |
+| `/portal/processos/{id}` | Andamentos publicados, próximas audiências/perícias e documentos liberados | 16.03 |
+| `/portal/documentos` | Documentos visíveis ao cliente | 16.01 |
+| `/portal/pedidos` | Documentos pedidos pelo escritório e envio de arquivo | 16.04 |
+| `/portal/mensagens` | Conversa com o escritório | 16.05 |
+| `/portal/financeiro` | Contratos a assinar (link ZapSign do próprio cliente) e cobranças em aberto (Asaas) | 16.06 |
 
 ## Autenticadas
 
@@ -62,3 +79,15 @@ Todas as telas autenticadas usam a mesma estrutura: menu lateral por permissão,
 | `/configuracoes/perfis` | Matriz de permissões | papeis:view | 03.02 |
 | `/configuracoes/integracoes` | Catálogo de conectores e execuções; conexão ZapSign/Asaas com teste, rotação e revogação | integracoes:view (conectar: configuracoes:edit) | 08.01, 08.06, 14.03, 15.08 |
 | `/configuracoes/auditoria` | Trilha e verificação de integridade | auditoria:view | 03.05 |
+| `/processos/{id}` › Portal do cliente / IA, `/casos/{id}` › idem | Andamentos para o cliente e links de acompanhamento; resumo com fontes, detecção de prazos, explicação ao cliente, primeira versão de peça e perguntas | portal:view; ia:create | 16.02, 16.03, 17.01–17.04, 17.07 |
+| botão **Encerrar** / **Concluir caso** / **Arquivar** | Checklist de encerramento com confirmações e exceções justificadas | processos:edit / casos:edit | 19.01–19.03 |
+| `/portal-cliente` | Contas de clientes (convite, liberações, suspensão), pedidos de documentos, mensagens por canal e modelos | portal:view | 16.01, 16.04, 16.05 |
+| `/relatorios` | Gerar, exportar (CSV/XLSX/PDF), exportações recentes e envios agendados | relatorios:view (exportar: relatorios:export) | 18.01–18.06 |
+| `/relatorios/exportacoes/{id}` | Destino do link do e-mail agendado (download exige login) | relatorios:view | 18.06 |
+| `/configuracoes/encerramento` | Itens manuais do checklist de encerramento | configuracoes:view | 19.01 |
+| `/configuracoes/ia` | Consumo, políticas (funções, retenção, envio de documentos) e registro de uso da IA | configuracoes:view | 17.08 |
+| `/configuracoes/automacoes` | Regras “quando → então” e entregas com reprocessamento | configuracoes:view | 20.03 |
+| `/configuracoes/api` | Chaves da API pública e webhooks assinados | configuracoes:view | 20.02, 20.08 |
+| `/configuracoes/lgpd` | Registros (finalidades, suboperadores, retenção, incidentes), pedidos de titulares e portabilidade | lgpd:view | 19.05, 19.06, 20.07 |
+| `/configuracoes/saude` | Conectores, filas, webhooks e provedores | integracoes:view | 20.04 |
+| `/configuracoes/plano` | Plano atual, uso e limites | configuracoes:view | 20.06 |

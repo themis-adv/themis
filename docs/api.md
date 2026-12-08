@@ -468,3 +468,156 @@ Regras comuns a estas rotas:
 | DELETE | `/api/timesheet/{id}` | perm timesheet:edit | `remove` |
 | POST | `/api/timesheet/submit` | perm timesheet:edit | `submit` |
 | POST | `/api/timesheet/review` | perm timesheet:approve | `review` |
+
+## Fase 5 — portal do cliente, IA, relatórios, encerramento/LGPD e administração
+
+Regras comuns a estas rotas:
+
+- **Portal do cliente** (`/api/portal/*`): sessão própria no cookie `themis_portal` (`POST /api/portal/login` ou `accept-invite`), 2 h sem uso; a sessão da equipe não vale aqui e vice-versa. `login` responde `{ chooseOrg: [{id,name}] }` quando o mesmo e-mail tem conta em mais de um escritório; repita com `orgId`. `forgot` sempre responde `{ ok: true }`. O que o cliente vê sai só do que foi liberado em `/api/client-portal/accounts/{id}/grants`.
+- **Escritório** (`/api/client-portal/*`): convite (limite do plano `portalAccounts`), liberações, suspensão (encerra sessões), andamentos para o cliente (`rascunho → publicado → retirado`; publicar exige `portal:approve`), pedidos de documento, mensagens (canal `portal` ou `email`; e-mail exige base legal e ausência de opt-out), modelos com `{cliente.nome}`, `{escritorio.nome}`, `{processo.numero}`, `{advogado.nome}` e links de acompanhamento (`expiresInDays` 1–30; a URL com o token volta só na criação).
+- **Link público:** `GET /api/public/case-links/{token}` devolve só as seções marcadas; inválido, expirado ou revogado → `404`.
+- **IA** (`/api/ai/*`): exige `ANTHROPIC_API_KEY` (senão `503`), função ativa no escritório (senão `403`) e saldo do limite mensal de tokens (senão `403` com `code: "PLAN_LIMIT"`). Respostas trazem `analysis` com `status` (`ok`/`erro`), `output` e citações com `verificada: true|false`. `agenda` só sugere; `POST /api/ai/agenda/{id}/confirm` cria os prazos (em revisão) e eventos escolhidos. `client-text` cria um andamento-rascunho; `pieces` cria uma minuta `gerado_por_ia` em revisão. `meetings` recebe anotações ou transcrição colada (transcrição exige `consent: true`) e não guarda o texto bruto. Não há rota de jurisprudência.
+- **Relatórios:** `GET /api/reports/{processos|tarefas|crm|financeiro|exito}?from=&to=&responsibleId=&area=&basis=` exige `relatorios:view` e a visualização do módulo de origem. `POST …/export` com `format` `csv|xlsx|pdf` exige `relatorios:export`; o arquivo vale 24 h e é baixado só por quem gerou (ou administrador).
+- **Encerramento:** `GET /api/closure/{case|process}/{id}` lista os itens (automáticos e manuais); `POST …/close` com `answers: [{key, confirmed?, exception?}]`, `reason` e, para processo, `process` (resultado). Pendência sem confirmação nem exceção (≥ 5 caracteres) → `400` com `missing`.
+- **LGPD** (`perm lgpd:*`): `execute` exige avaliação prévia (`409`); `anonimizar` com dever de guarda → `409` com `retention`, salvo `partial: true`. `exportar` devolve `exportId`. `POST /api/lgpd/portability` gera o ZIP em segundo plano (`status: gerando → pronto`).
+- **Webhooks de saída:** corpo JSON `{ id, type, entityType, entityId, data, createdAt }` assinado em `X-Themis-Signature: t=<unix>,v1=<HMAC-SHA256 hex de "<t>.<corpo>">`. Entregas com falha são repetidas com espera crescente e podem ser reprocessadas em `/api/saas/deliveries/{id}/retry`.
+- **API pública** (`/api/v1/*`): `Authorization: Bearer <prefixo.segredo>`, escopos por recurso, 120 requisições/min; especificação em `GET /api/v1/openapi.json`.
+
+### `PortalController`
+
+| Método | Rota | Acesso | Handler |
+|---|---|---|---|
+| GET | `/api/client-portal/accounts` | perm portal:view | `accounts` |
+| POST | `/api/client-portal/accounts` | perm portal:create | `invite` |
+| PUT | `/api/client-portal/accounts/{id}/grants` | perm portal:edit | `setGrants` |
+| POST | `/api/client-portal/accounts/{id}/status` | perm portal:edit | `setStatus` |
+| GET | `/api/client-portal/updates` | perm portal:view | `updates` |
+| POST | `/api/client-portal/updates` | perm portal:create | `createUpdate` |
+| PATCH | `/api/client-portal/updates/{id}` | perm portal:edit | `editUpdate` |
+| POST | `/api/client-portal/updates/{id}/publish` | perm portal:approve | `publish` |
+| POST | `/api/client-portal/updates/{id}/withdraw` | perm portal:edit | `withdraw` |
+| GET | `/api/client-portal/requests` | perm portal:view | `requests` |
+| POST | `/api/client-portal/requests` | perm portal:create | `createRequest` |
+| POST | `/api/client-portal/requests/{id}/review` | perm portal:edit | `review` |
+| GET | `/api/client-portal/messages/{contactId}` | perm portal:view | `thread` |
+| POST | `/api/client-portal/messages` | perm portal:create | `send` |
+| GET | `/api/client-portal/templates` | perm portal:view | `templates` |
+| POST | `/api/client-portal/templates` | perm portal:approve | `createTemplate` |
+| PUT | `/api/client-portal/templates/{id}` | perm portal:approve | `updateTemplate` |
+| GET | `/api/client-portal/links` | perm portal:view | `links` |
+| POST | `/api/client-portal/links` | perm portal:create | `createLink` |
+| POST | `/api/client-portal/links/{id}/revoke` | perm portal:edit | `revokeLink` |
+| GET | `/api/public/case-links/{token}` | público, limite 30/min | `publicLink` |
+| GET | `/api/public/case-links/{token}/documents/{docId}` | público, limite 30/min | `publicLinkDoc` |
+| POST | `/api/portal/accept-invite` | público, limite 10/min | `accept` |
+| POST | `/api/portal/login` | público, limite 10/min | `login` |
+| POST | `/api/portal/forgot` | público, limite 5/min | `forgot` |
+| POST | `/api/portal/logout` | sessão do portal | `logout` |
+| GET | `/api/portal/me` | sessão do portal | `me` |
+| GET | `/api/portal/home` | sessão do portal | `home` |
+| GET | `/api/portal/processes/{id}` | sessão do portal | `process` |
+| GET | `/api/portal/documents` | sessão do portal | `documents` |
+| GET | `/api/portal/documents/{id}/download` | sessão do portal | `download` |
+| GET | `/api/portal/requests` | sessão do portal | `myRequests` |
+| POST | `/api/portal/requests/{id}/upload` | sessão do portal, limite 10/min | `upload` |
+| GET | `/api/portal/messages` | sessão do portal | `messages` |
+| POST | `/api/portal/messages` | sessão do portal, limite 20/min | `sendMessage` |
+| GET | `/api/portal/billing` | sessão do portal | `billing` |
+
+### `AiController`
+
+| Método | Rota | Acesso | Handler |
+|---|---|---|---|
+| POST | `/api/ai/summarize` | perm ia:create | `summarize` |
+| POST | `/api/ai/agenda` | perm ia:create | `agenda` |
+| POST | `/api/ai/agenda/{id}/confirm` | perm ia:create | `confirm` |
+| POST | `/api/ai/client-text` | perm ia:create | `clientText` |
+| POST | `/api/ai/pieces` | perm ia:create, limite 5/min | `piece` |
+| POST | `/api/ai/ask` | perm ia:create | `ask` |
+| POST | `/api/ai/meetings` | perm ia:create | `meeting` |
+| GET | `/api/ai/analyses/{id}` | perm ia:view | `analysis` |
+| POST | `/api/ai/analyses/{id}/review` | perm ia:view | `review` |
+| GET | `/api/ai/governance` | perm configuracoes:view | `governance` |
+| GET | `/api/ai/logs` | perm configuracoes:view | `logs` |
+| PUT | `/api/ai/settings` | perm configuracoes:edit | `settings` |
+
+### `ReportsController`
+
+| Método | Rota | Acesso | Handler |
+|---|---|---|---|
+| GET | `/api/reports` | perm relatorios:view | `list` |
+| GET | `/api/reports/exports` | perm relatorios:view | `exports` |
+| GET | `/api/reports/exports/{id}/download` | perm relatorios:view | `download` |
+| GET | `/api/reports/schedules` | perm relatorios:view | `schedules` |
+| POST | `/api/reports/schedules` | perm relatorios:export | `createSchedule` |
+| PUT | `/api/reports/schedules/{id}` | perm relatorios:export | `updateSchedule` |
+| DELETE | `/api/reports/schedules/{id}` | perm relatorios:export | `removeSchedule` |
+| GET | `/api/reports/{key}` | perm relatorios:view | `run` |
+| POST | `/api/reports/{key}/export` | perm relatorios:export, limite 10/min | `export` |
+
+### `ClosureController`
+
+| Método | Rota | Acesso | Handler |
+|---|---|---|---|
+| GET | `/api/closure/settings` | perm configuracoes:view | `settings` |
+| PUT | `/api/closure/settings` | perm configuracoes:edit | `saveSettings` |
+| GET | `/api/closure/{type}/{id}` | perm dashboard:view | `checklist` |
+| POST | `/api/closure/{type}/{id}/close` | perm dashboard:view | `close` |
+| POST | `/api/closure/{type}/{id}/archive` | perm dashboard:view | `archive` |
+
+### `LgpdController`
+
+| Método | Rota | Acesso | Handler |
+|---|---|---|---|
+| GET | `/api/lgpd/panel` | perm lgpd:view | `panel` |
+| POST | `/api/lgpd/records` | perm lgpd:edit | `createRecord` |
+| PUT | `/api/lgpd/records/{id}` | perm lgpd:edit | `updateRecord` |
+| GET | `/api/lgpd/requests` | perm lgpd:view | `requests` |
+| POST | `/api/lgpd/requests` | perm lgpd:create | `createRequest` |
+| POST | `/api/lgpd/requests/{id}/assess` | perm lgpd:edit | `assess` |
+| POST | `/api/lgpd/requests/{id}/execute` | perm lgpd:approve | `execute` |
+| POST | `/api/lgpd/requests/{id}/respond` | perm lgpd:approve | `respond` |
+| GET | `/api/lgpd/exports` | perm lgpd:export | `exports` |
+| POST | `/api/lgpd/portability` | perm lgpd:export | `portability` |
+| GET | `/api/lgpd/exports/{id}/download` | perm lgpd:export | `download` |
+
+### `SaasController`
+
+| Método | Rota | Acesso | Handler |
+|---|---|---|---|
+| GET | `/api/saas/plan` | perm configuracoes:view | `plan` |
+| PUT | `/api/platform/organizations/{id}/plan` | operador da plataforma (`PLATFORM_ADMIN_EMAILS`) | `setPlan` |
+| GET | `/api/saas/api-keys` | perm configuracoes:view | `apiKeys` |
+| POST | `/api/saas/api-keys` | perm configuracoes:edit | `createKey` |
+| POST | `/api/saas/api-keys/{id}/revoke` | perm configuracoes:edit | `revokeKey` |
+| GET | `/api/saas/webhooks` | perm configuracoes:view | `webhooks` |
+| POST | `/api/saas/webhooks` | perm configuracoes:edit | `createWebhook` |
+| PATCH | `/api/saas/webhooks/{id}` | perm configuracoes:edit | `updateWebhook` |
+| POST | `/api/saas/webhooks/{id}/rotate` | perm configuracoes:edit | `rotate` |
+| POST | `/api/saas/webhooks/{id}/ping` | perm configuracoes:edit | `ping` |
+| DELETE | `/api/saas/webhooks/{id}` | perm configuracoes:edit | `removeWebhook` |
+| GET | `/api/saas/automations` | perm configuracoes:view | `automations` |
+| POST | `/api/saas/automations` | perm configuracoes:edit | `createAutomation` |
+| PUT | `/api/saas/automations/{id}` | perm configuracoes:edit | `updateAutomation` |
+| DELETE | `/api/saas/automations/{id}` | perm configuracoes:edit | `removeAutomation` |
+| GET | `/api/saas/deliveries` | perm configuracoes:view | `deliveries` |
+| POST | `/api/saas/deliveries/{id}/retry` | perm configuracoes:edit | `retry` |
+| GET | `/api/saas/health` | perm integracoes:view | `health` |
+| GET | `/api/metrics` | `Bearer METRICS_TOKEN` (desligado sem a variável) | `metrics` |
+
+### `PublicApiController`
+
+| Método | Rota | Acesso | Handler |
+|---|---|---|---|
+| GET | `/api/v1/openapi.json` | público | `spec` |
+| GET | `/api/v1/contacts` | chave de API, escopo `contatos:ler` | `listContacts` |
+| GET | `/api/v1/contacts/{id}` | chave de API, escopo `contatos:ler` | `contact` |
+| POST | `/api/v1/contacts` | chave de API, escopo `contatos:escrever` | `createContact` |
+| GET | `/api/v1/processes` | chave de API, escopo `processos:ler` | `listProcesses` |
+| GET | `/api/v1/processes/{id}` | chave de API, escopo `processos:ler` | `process` |
+| GET | `/api/v1/cases` | chave de API, escopo `casos:ler` | `listCases` |
+| GET | `/api/v1/deadlines` | chave de API, escopo `prazos:ler` | `listDeadlines` |
+| GET | `/api/v1/tasks` | chave de API, escopo `tarefas:ler` | `listTasks` |
+| POST | `/api/v1/tasks` | chave de API, escopo `tarefas:escrever` | `createTask` |
+| GET | `/api/v1/finance/entries` | chave de API, escopo `financeiro:ler` | `listEntries` |
+
