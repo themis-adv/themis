@@ -23,7 +23,11 @@ export async function api<T = any>(path: string, init: { method?: string; body?:
   const text = await res.text();
   const data = text ? (() => { try { return JSON.parse(text); } catch { return text; } })() : null;
   if (!res.ok) {
-    if (res.status === 401 && typeof window !== 'undefined' && !location.pathname.startsWith('/entrar')) {
+    const pn = typeof window !== 'undefined' ? location.pathname : '';
+    const inPortal = pn === '/portal' || pn.startsWith('/portal/');
+    if (res.status === 401 && inPortal && !/^\/portal\/(entrar|convite|recuperar)/.test(pn)) {
+      location.href = '/portal/entrar';
+    } else if (res.status === 401 && typeof window !== 'undefined' && !inPortal && !pn.startsWith('/entrar') && !pn.startsWith('/acompanhamento')) {
       const reason = data?.message === 'Segundo fator pendente' ? '/entrar/verificacao' : `/entrar?voltar=${encodeURIComponent(location.pathname + location.search)}`;
       location.href = reason;
     }
