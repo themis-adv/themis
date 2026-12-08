@@ -20,6 +20,7 @@ export const contactSchema = z.object({
   birthdayReminder: z.boolean().optional(),
   billingOptOut: z.boolean().optional(),
   consentNotes: z.string().max(1000).nullable().optional(),
+  messagingOptOut: z.boolean().optional(),
 });
 
 const FIELDS = ['kind', 'name', 'document', 'email', 'phone', 'birthDate', 'isClient', 'notes'] as const;
