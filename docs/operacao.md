@@ -12,8 +12,16 @@
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | sim | Envio de e-mails |
 | `DATAJUD_API_KEY` | para DataJud | Chave pública vigente divulgada pelo CNJ. Sem ela, o conector fica “não configurado” |
 | `DATAJUD_BASE_URL` | não | Padrão `https://api-publica.datajud.cnj.jus.br` |
-| `ENABLE_WORKER` | não | `1` liga o agendador de monitoramento neste processo |
+| `ENABLE_WORKER` | não | `1` liga os agendadores neste processo: monitoramento DataJud, captura DJEN, tarefas recorrentes e alertas de prazo |
 | `DATAJUD_SYNC_INTERVAL_HOURS`, `DATAJUD_RATE_PER_MIN` | não | Frequência (padrão 6 h) e limite de consultas |
+| `STORAGE_DIR` | sim | Pasta dos anexos (no Docker: volume `anexos` em `/data/storage`). **Inclua no backup** |
+| `ATTACHMENT_MAX_MB` | não | Tamanho máximo por anexo (padrão 20) |
+| `DJEN_ENABLED` | não | `0` desliga a captura de publicações. A API do DJEN só responde a servidores **no Brasil** |
+| `DJEN_BASE_URL`, `DJEN_CAPTURE_INTERVAL_HOURS`, `DJEN_RATE_PER_MIN` | não | Padrões: `https://comunicaapi.pje.jus.br`, 4 h, 10/min |
+| `ANTHROPIC_API_KEY` | para IA | Chave da Claude API (console.anthropic.com). Sem ela, a triagem aparece como “não configurada” |
+| `AI_MODEL`, `AI_ENABLED` | não | Modelo usado na triagem; `AI_ENABLED=0` desliga a IA mesmo com chave |
+| `ORG_TIMEZONE` | não | Padrão `America/Sao_Paulo` (prazos, alertas, recorrências) |
+| `PUBLIC_API_URL` | não | Base pública usada no link iCalendar (padrão: `APP_URL`) |
 | `TURNSTILE_SECRET_KEY` | recomendado | Antirrobô no cadastro |
 | `RATE_LIMIT_PER_MIN` | não | Limite geral por IP (padrão 300) |
 | `API_PORT` | não | Padrão 4000 |
@@ -37,6 +45,7 @@ Web: `API_INTERNAL_URL` (endereço interno da API). **É lido no build** (as reg
 
 - PostgreSQL: backup completo diário com `pg_dump -Fc` (ou snapshots do serviço gerenciado) + WAL/PITR quando disponível; retenção mínima de 30 dias; cópia fora da região.
 - Guarde `SECRETS_KEY` em cofre separado do backup do banco.
+- Anexos: copie `STORAGE_DIR` junto com o backup do banco (os registros `Attachment` apontam para esses arquivos).
 - Redis guarda só filas (reconstruídas pelo agendador); não é necessário em backup.
 - Teste a restauração mensalmente: restaurar em banco novo, rodar `pnpm db:migrate`, subir a API e conferir `GET /api/audit/verify` de um escritório.
 - Automação de backup e restauração pela própria aplicação (função 20.05): pendente.

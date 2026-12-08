@@ -6,12 +6,18 @@ import { DbService } from '../common/db.service';
 import { can } from '../common/permissions';
 import { parse } from '../common/validation';
 import { visibleCases, visibleProcesses } from '../common/visibility';
+import { linkedScope } from '../common/scope';
+import { DeadlinesService } from '../deadlines/deadlines.service';
+
+const DEADLINE_SEV: Record<string, Severity> = { vencido: 'critico', critico: 'critico', urgente: 'urgente', atencao: 'atencao' };
+const TASK_OPEN = { notIn: ['concluida', 'cancelada'] };
+const PUB_OPEN = { notIn: ['tratada'] };
 
 type Severity = 'critico' | 'urgente' | 'atencao' | 'info';
 
 @Controller()
 export class DashboardController {
-  constructor(private db: DbService) {}
+  constructor(private db: DbService, private deadlines: DeadlinesService) {}
 
   /** Dashboard por papel (02.01): cards só aparecem com permissão; números vêm de consultas reais. */
   @Get('dashboard') @Perm('dashboard', 'view')
@@ -42,6 +48,41 @@ export class DashboardController {
         ]);
         cards.crm = { leadsAbertos: abertos, atendimentosProximos7d: atendimentos7d, link: '/crm' };
       }
+      if (can(a.permissions, 'prazos', 'view')) {
+        const open = await this.deadlines.openViews(tx, a);
+        const by = (u: string) => open.filter((x) => x.urgency === u).length;
+        cards.prazos = {
+          vencidos: by('vencido'), criticos: by('critico'), urgentes: by('urgente'), atencao: by('atencao'),
+          naoValidados: open.filter((x) => !x.confirmed).length, recalcular: open.filter((x) => x.needsRecalc).length,
+          meus: open.filter((x) => x.responsibleId === a.userId).length, link: '/prazos',
+        };
+      }
+      if (can(a.permissions, 'publicacoes', 'view')) {
+        const w = await linkedScope(tx, a, { process: true, case: false });
+        const [naoLidas, naoTratadas, vinculoPendente] = await Promise.all([
+          tx.publication.count({ where: { AND: [w, { readAt: null, relation: { not: 'duplicada' } }] } }),
+          tx.publication.count({ where: { AND: [w, { status: PUB_OPEN, relation: { not: 'duplicada' } }] } }),
+          tx.publication.count({ where: { AND: [w, { processId: null, status: PUB_OPEN }] } }),
+        ]);
+        cards.publicacoes = { naoLidas, naoTratadas, vinculoPendente, link: '/publicacoes' };
+      }
+      if (can(a.permissions, 'tarefas', 'view')) {
+        const w = await linkedScope(tx, a);
+        const [minhas, atrasadas, emRevisao] = await Promise.all([
+          tx.task.count({ where: { AND: [w, { assigneeId: a.userId, status: TASK_OPEN }] } }),
+          tx.task.count({ where: { AND: [w, { assigneeId: a.userId, status: TASK_OPEN, dueAt: { lt: now } }] } }),
+          tx.task.count({ where: { AND: [w, { approverId: a.userId, status: 'em_revisao' }] } }),
+        ]);
+        cards.tarefas = { minhas, atrasadas, aguardandoMinhaRevisao: emRevisao, link: '/tarefas?view=minhas' };
+      }
+      if (can(a.permissions, 'agenda', 'view')) {
+        const w = await linkedScope(tx, a);
+        const [proximos7d, audiencias7d] = await Promise.all([
+          tx.event.count({ where: { AND: [w, { status: 'agendado', startsAt: { gte: now, lte: in7 } }] } }),
+          tx.event.count({ where: { AND: [w, { status: 'agendado', type: 'audiencia', startsAt: { gte: now, lte: in7 } }] } }),
+        ]);
+        cards.agenda = { proximos7d, audiencias7d, link: '/agenda' };
+      }
       if (can(a.permissions, 'contatos', 'view')) {
         cards.clientes = { total: await tx.contact.count({ where: { isClient: true, mergedIntoId: null } }), link: '/contatos?isClient=true' };
       }
@@ -49,10 +90,6 @@ export class DashboardController {
         generatedAt: now,
         cards,
         unavailable: [
-          { key: 'prazos', label: 'Prazos', phase: 3 },
-          { key: 'publicacoes', label: 'Publicações', phase: 3 },
-          { key: 'tarefas', label: 'Tarefas', phase: 3 },
-          { key: 'agenda', label: 'Compromissos', phase: 3 },
           ...(can(a.permissions, 'financeiro', 'view') ? [{ key: 'financeiro', label: 'Financeiro', phase: 4 }] : []),
         ],
       };
@@ -91,9 +128,35 @@ export class DashboardController {
           items.push({ severity: 'info', kind: 'aniversario', title: `Aniversário: ${r.name}`, reason: r.d === 0 ? 'Hoje' : `Em ${r.d} dia(s)`, action: 'Ver contato', link: `/contatos/${r.id}` });
         }
       }
+      if (can(a.permissions, 'prazos', 'view')) {
+        for (const x of await this.deadlines.openViews(tx, a)) {
+          const sev = x.urgency ? DEADLINE_SEV[x.urgency] : undefined;
+          if (!sev && !x.needsRecalc) continue;
+          const date = x.effectiveDate ? `${x.effectiveDate.slice(8, 10)}/${x.effectiveDate.slice(5, 7)}/${x.effectiveDate.slice(0, 4)}` : '—';
+          items.push({
+            severity: x.needsRecalc ? 'critico' : sev!, kind: 'prazo', title: `${x.urgency === 'vencido' ? 'Prazo vencido' : 'Prazo'}: ${x.title}`,
+            reason: x.needsRecalc ? 'Calendário mudou após o cálculo — recalcular e revalidar.' : `Data fatal ${date}${x.confirmed ? '' : ' (calculada, ainda não validada por pessoa)'}; ${x.businessDaysLeft} dia(s) útil(eis).`,
+            action: x.needsRecalc ? 'Recalcular' : x.confirmed ? 'Abrir prazo' : 'Validar data', link: `/prazos/${x.id}`,
+          });
+        }
+      }
+      if (can(a.permissions, 'publicacoes', 'view')) {
+        const pubs = await tx.publication.findMany({ where: { AND: [await linkedScope(tx, a, { process: true, case: false }), { status: PUB_OPEN, relation: { not: 'duplicada' }, OR: [{ assigneeId: a.userId }, { assigneeId: null }] }] }, orderBy: { availableAt: 'asc' }, take: 30 });
+        for (const p of pubs) {
+          items.push({ severity: p.risk === 'alto' ? 'urgente' : 'atencao', kind: 'publicacao', title: `Publicação não tratada${p.risk === 'alto' ? ' (termos de risco)' : ''}`, reason: `Disponibilizada em ${p.availableAt.toISOString().slice(0, 10).split('-').reverse().join('/')}${p.processId ? '' : '; sem processo vinculado'}`, action: 'Tratar publicação', link: `/publicacoes/${p.id}`, at: p.availableAt });
+        }
+      }
+      if (can(a.permissions, 'tarefas', 'view')) {
+        const late = await tx.task.findMany({ where: { AND: [await linkedScope(tx, a), { assigneeId: a.userId, status: TASK_OPEN, dueAt: { lt: now } }] }, orderBy: { dueAt: 'asc' }, take: 30 });
+        for (const t of late) items.push({ severity: t.priority === 'alta' || t.priority === 'urgente' ? 'urgente' : 'atencao', kind: 'tarefa', title: `Tarefa atrasada: ${t.title}`, reason: `Vencia em ${t.dueAt!.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`, action: 'Abrir tarefa', link: `/tarefas/${t.id}`, at: t.dueAt });
+      }
+      if (can(a.permissions, 'agenda', 'view')) {
+        const soonEv = await tx.event.findMany({ where: { AND: [await linkedScope(tx, a), { status: 'agendado', type: 'audiencia', startsAt: { gte: now, lte: new Date(now.getTime() + 2 * 86_400_000) } }] }, orderBy: { startsAt: 'asc' }, take: 20 });
+        for (const e of soonEv) items.push({ severity: 'urgente', kind: 'audiencia', title: `Audiência: ${e.title}`, reason: `Em ${e.startsAt.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}${e.location ? ` — ${e.location}` : ''}`, action: 'Preparar audiência', link: `/agenda?id=${e.id}`, at: e.startsAt });
+      }
       const order: Record<Severity, number> = { critico: 0, urgente: 1, atencao: 2, info: 3 };
       items.sort((x, y) => order[x.severity] - order[y.severity]);
-      return { generatedAt: now, items, notCovered: ['Prazos vencidos e fatais (fase 3)', 'Publicações não tratadas (fase 3)', 'Tarefas atrasadas (fase 3)', 'Audiências (fase 3)'] };
+      return { generatedAt: now, items, notCovered: [] as string[] };
     });
   }
 

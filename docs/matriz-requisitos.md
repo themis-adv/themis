@@ -1,6 +1,6 @@
 # Matriz de requisitos — implementado × pendente
 
-Base: *Catálogo Funcional THEMIS*, edição 1.0 (20 módulos, 143 funções). Situação do código nesta entrega (fase 1: fundação + núcleo).
+Base: *Catálogo Funcional THEMIS*, edição 1.0 (20 módulos, 143 funções). Situação do código nesta entrega (fases 1 e 3: fundação, núcleo, publicações, prazos, tarefas e agenda).
 
 Legenda: ✅ implementado e coberto por testes · 🟡 parcial (o que falta está descrito) · ⏳ pendente (fase indicada) · 🚫 não suportado por falta de provedor autorizado.
 
@@ -10,16 +10,19 @@ Fases seguintes propostas: **2** — verificação ao vivo do DataJud com chave,
 
 | Situação | Funções |
 |---|---|
-| ✅ Implementado | 45 |
-| 🟡 Parcial | 19 |
-| ⏳ Pendente | 78 |
+| ✅ Implementado | 70 |
+| 🟡 Parcial | 25 |
+| ⏳ Pendente | 47 |
 | 🚫 Não suportado | 1 |
 | **Total** | **143** |
 
 ### Integrações reais — estado honesto
 
 - **DataJud (CNJ):** conector implementado contra a API pública real (`POST /api_publica_{tribunal}/_search`, cabeçalho `Authorization: APIKey …`). Testado com respostas gravadas no formato oficial; **não verificado ao vivo** porque a chave pública não foi configurada neste ambiente. Com `DATAJUD_API_KEY` definida, consulta, importação e monitoramento passam a funcionar sem mudança de código.
-- **Busca por OAB, publicações (DJEN/Domicílio), credenciais de tribunal, assinatura eletrônica, pagamentos:** não há conector; o sistema informa isso em vez de simular.
+- **DJEN (publicações por OAB):** conector implementado contra a API pública de comunicações processuais (`comunicaapi.pje.jus.br`), testado com respostas no formato esperado. **Não verificado ao vivo:** a API bloqueia acessos de fora do Brasil, e o ambiente de desenvolvimento está fora do país. Em servidor no Brasil, a captura funciona sem mudança de código; os nomes de campos são lidos de forma defensiva e itens fora do formato são contados e ignorados (nunca inventados).
+- **Claude API (triagem de publicações):** implementada com o SDK oficial e saída estruturada; testada com modelo simulado. **Não verificada ao vivo** porque a chave não foi configurada neste ambiente. Com `ANTHROPIC_API_KEY`, funciona sem mudança de código.
+- **Agenda externa:** exportação iCalendar real (somente leitura). Sincronização bidirecional com Google/Outlook não implementada.
+- **Domicílio Judicial Eletrônico, busca de processos por OAB, credenciais de tribunal, assinatura eletrônica, pagamentos, transcrição:** não há conector; o sistema informa isso em vez de simular.
 - **E-mail:** SMTP real (Mailpit no ambiente local).
 
 ## 01 — Identidade, entrada e configuração
@@ -119,53 +122,53 @@ Fases seguintes propostas: **2** — verificação ao vivo do DataJud com chave,
 
 | ID | Função | Situação | Observações | Onde |
 |---|---|---|---|---|
-| 09.01 | Cadastro de OABs monitoradas | ⏳ Pendente | Fase 3. | — |
-| 09.02 | Caixa de entrada de publicações | ⏳ Pendente | Fase 3. | — |
-| 09.03 | Leitura original e análise | ⏳ Pendente | Fase 3. | — |
-| 09.04 | Vincular a processo existente | ⏳ Pendente | Fase 3. | — |
-| 09.05 | Criar tarefa e prazo da publicação | ⏳ Pendente | Fase 3. | — |
-| 09.06 | Tratamento por IA | ⏳ Pendente | Fase 3. | — |
-| 09.07 | Estados de tratamento e distribuição | ⏳ Pendente | Fase 3. | — |
-| 09.08 | Conferência de duplicidades e republicações | ⏳ Pendente | Fase 3. | — |
+| 09.01 | Cadastro de OABs monitoradas | 🟡 Parcial | Cadastro por número/UF com limite do plano, advogado responsável, ativação e captura manual; tela mostra a cobertura real (DJEN) e o que não é coberto. Captura implementada contra a API pública do DJEN, **não verificada ao vivo**: a API só responde a servidores no Brasil. | `/configuracoes/oabs` |
+| 09.02 | Caixa de entrada de publicações | ✅ Implementado | Caixa com abas (não tratadas, não lidas, minhas, por status), filtros por fonte, vínculo, risco e período; registro manual para Domicílio Eletrônico e outras fontes. | `/publicacoes` |
+| 09.03 | Leitura original e análise | ✅ Implementado | Texto original imutável (a API recusa edição); observações do escritório em painel separado; leitura marca como lida. | `/publicacoes/{id}` |
+| 09.04 | Vincular a processo existente | ✅ Implementado | Sugestão pelo número CNJ; mais de um candidato vira “ambígua” com tarefa de conciliação; vínculo só por confirmação humana, auditado. | `/publicacoes/{id}` |
+| 09.05 | Criar tarefa e prazo da publicação | ✅ Implementado | Prazo, tarefa e audiência criados a partir da publicação com pré-preenchimento; a publicação passa a “em tratamento”. | `/publicacoes/{id}` |
+| 09.06 | Tratamento por IA | 🟡 Parcial | Triagem pela Claude API com saída estruturada (resumo, ato, providências, prazos com trecho literal conferido, rascunho ao cliente); datas pelo motor; aceite/rejeição humana auditada. Testado com modelo simulado em teste automatizado; **não verificado ao vivo** (exige `ANTHROPIC_API_KEY`). Sem chave aparece como “não configurada”. | `/publicacoes/{id}` |
+| 09.07 | Estados de tratamento e distribuição | ✅ Implementado | Recebida → em análise → em tratamento → tratada; concluir exige providência criada ou justificativa e vínculo (ou justificativa); reabrir exige motivo; responsável e revisor. | `/publicacoes/{id}` |
+| 09.08 | Conferência de duplicidades e republicações | ✅ Implementado | Duplicidade por hash do conteúdo; republicação/retificação por regras textuais verificáveis; os dois registros sempre preservados; reclassificação manual com motivo. | `/publicacoes/{id}` |
 
 ## 10 — Cálculo, gestão e conclusão de prazos
 
 | ID | Função | Situação | Observações | Onde |
 |---|---|---|---|---|
-| 10.01 | Prazo manual e por publicação | ⏳ Pendente | Fase 3. | — |
-| 10.02 | Motor determinístico de contagem | ⏳ Pendente | Fase 3. | — |
-| 10.03 | Feriados e suspensões por tribunal | ⏳ Pendente | Fase 3. | — |
-| 10.04 | Sugestão IA e confirmação humana | ⏳ Pendente | Fase 3. | — |
-| 10.05 | Prazos internos de segurança | ⏳ Pendente | Fase 3. | — |
-| 10.06 | Alertas graduados de prazo | ⏳ Pendente | Fase 3. | — |
-| 10.07 | Dupla revisão e aprovação | ⏳ Pendente | Fase 3. | — |
-| 10.08 | Protocolo e comprovante | ⏳ Pendente | Fase 3. | — |
-| 10.09 | Reabertura e recalculação | ⏳ Pendente | Fase 3. | — |
+| 10.01 | Prazo manual e por publicação | ✅ Implementado | Cadastro direto ou a partir da publicação, com prévia do cálculo; responsável ≠ revisor. | `/prazos/novo` |
+| 10.02 | Motor determinístico de contagem | ✅ Implementado | Motor determinístico versionado: CPC/CLT/JEC em dias úteis com recesso, CPP em dias corridos (Súmula 310, art. 798-A), corridos; disponibilização no DJe; prazo em dobro com motivo; memória de cálculo passo a passo. 21 testes unitários. | `/prazos/{id}` |
+| 10.03 | Feriados e suspensões por tribunal | ✅ Implementado | Calendário forense por tribunal/comarca: entrada manual, CSV (tudo ou nada), datas móveis sugeridas; só entradas aprovadas valem; aprovar/revogar marca prazos para recálculo. Cálculo fica “provisório” até o calendário do ano ser conferido. Os feriados locais precisam ser cadastrados pelo escritório. | `/configuracoes/calendario` |
+| 10.04 | Sugestão IA e confirmação humana | 🟡 Parcial | Datas sugerida, calculada, validada e interna separadas; validação humana obrigatória (data diferente exige justificativa). A sugestão por IA depende de 09.06 (não verificada ao vivo). | `/prazos/{id}` |
+| 10.05 | Prazos internos de segurança | ✅ Implementado | Prazo interno em dias úteis antes da data fatal, com urgência própria. | `/prazos` |
+| 10.06 | Alertas graduados de prazo | ✅ Implementado | Níveis atenção/urgente/crítico/vencido por dias úteis (regras do escritório); lista, painel, central de urgências e notificação horária ao responsável e revisor, uma por nível. | painel, `/prazos` |
+| 10.07 | Dupla revisão e aprovação | ✅ Implementado | Minuta → pronta → revisão → aprovada/devolvida; o responsável não revisa a própria peça; devolução exige motivo. | `/prazos/{id}` |
+| 10.08 | Protocolo e comprovante | ✅ Implementado | Registro do protocolo feito no tribunal (data/hora, canal, número) com comprovante anexado ou justificativa; exige data validada e revisão; aviso de protocolo após a data fatal. O THEMIS não protocola. | `/prazos/{id}` |
+| 10.09 | Reabertura e recalculação | ✅ Implementado | Reabertura com motivo; alteração de parâmetros recalcula e anula a validação; cada mudança guarda versão (nenhum cálculo é apagado). | `/prazos/{id}` |
 
 ## 11 — Tarefas, Kanban e workflows
 
 | ID | Função | Situação | Observações | Onde |
 |---|---|---|---|---|
-| 11.01 | Tarefa simples | ⏳ Pendente | Fase 3. | — |
-| 11.02 | Delegação e substituição | ⏳ Pendente | Fase 3. | — |
-| 11.03 | Lista, Kanban e calendário | ⏳ Pendente | Fase 3. | — |
-| 11.04 | Checklists e subtarefas | ⏳ Pendente | Fase 3. | — |
-| 11.05 | Comentários, menções e anexos | ⏳ Pendente | Fase 3. | — |
-| 11.06 | Tarefas recorrentes | ⏳ Pendente | Fase 3. | — |
-| 11.07 | Workflow reutilizável | ⏳ Pendente | Fase 3. | — |
-| 11.08 | Fluxo de aprovação de peça | ⏳ Pendente | Fase 3. | — |
-| 11.09 | Carga de trabalho e SLA interno | ⏳ Pendente | Fase 3. | — |
+| 11.01 | Tarefa simples | ✅ Implementado | Responsável, prioridade, vencimento, esforço, vínculos (processo, caso, publicação, prazo, compromisso), aceite. | `/tarefas` |
+| 11.02 | Delegação e substituição | 🟡 Parcial | Reatribuição por responsável, criador ou quem aprova, com motivo, auditoria e aviso. Substituição automática por ausência/férias: pendente. | `/tarefas/{id}` |
+| 11.03 | Lista, Kanban e calendário | ✅ Implementado | Minhas, todas, atrasadas, Kanban (arrastar ou seletor acessível); tarefas também aparecem na agenda. | `/tarefas`, `/agenda` |
+| 11.04 | Checklists e subtarefas | ✅ Implementado | Checklist com itens críticos que impedem a conclusão e não podem ser removidos; dependências entre tarefas. | `/tarefas/{id}` |
+| 11.05 | Comentários, menções e anexos | ✅ Implementado | Comentários com menções (só quem vê o processo/caso), notificação e anexos validados. | `/tarefas/{id}` |
+| 11.06 | Tarefas recorrentes | ✅ Implementado | Diária/semanal/mensal, ajuste para dia útil, geração com 7 dias de antecedência e idempotente por ciclo. | `/tarefas?view=recorrentes` |
+| 11.07 | Workflow reutilizável | ✅ Implementado | Modelos versionados com etapas, papéis, dependências e prazos relativos em dias úteis; execuções guardam a versão usada. | `/tarefas?view=fluxos` |
+| 11.08 | Fluxo de aprovação de peça | ✅ Implementado | Tarefa com aprovação: só o aprovador aprova ou devolve (com motivo); concluir exige aprovação. | `/tarefas/{id}` |
+| 11.09 | Carga de trabalho e SLA interno | 🟡 Parcial | Carga por pessoa (abertas, prioridade, atrasadas, próximos 7 dias, bloqueadas, em revisão, esforço) com aviso de que quantidade não mede qualidade. SLA interno configurável: pendente. | `/tarefas?view=carga` |
 
 ## 12 — Agenda, audiências, reuniões e transcrição
 
 | ID | Função | Situação | Observações | Onde |
 |---|---|---|---|---|
-| 12.01 | Agenda diária/semanal/mensal | ⏳ Pendente | Fase 3. | — |
-| 12.02 | Audiências e perícias | ⏳ Pendente | Fase 3. | — |
-| 12.03 | Consulta e reunião com cliente | ⏳ Pendente | Fase 3. | — |
-| 12.04 | Integração Google/Outlook | ⏳ Pendente | Fase 3. | — |
-| 12.05 | Videoconferência e transcrição | ⏳ Pendente | Fase 3. | — |
-| 12.06 | Ata e encaminhamentos pós-reunião | ⏳ Pendente | Fase 3. | — |
+| 12.01 | Agenda diária/semanal/mensal | ✅ Implementado | Dia, semana, mês e lista; por pessoa; camadas de prazos e tarefas; fuso de Brasília. | `/agenda` |
+| 12.02 | Audiências e perícias | ✅ Implementado | Audiência e perícia com tribunal, sala, modalidade e link; detecção de conflito (salvar mesmo assim fica auditado); redesignação com motivo e aviso aos participantes; cancelamento com motivo. | `/agenda` |
+| 12.03 | Consulta e reunião com cliente | ✅ Implementado | Consulta e reunião vinculadas a cliente/contato, processo ou caso, com pauta e participantes. | `/agenda` |
+| 12.04 | Integração Google/Outlook | 🟡 Parcial | Exportação somente-leitura por link iCalendar (Google, Outlook, Apple), revogável; sem detalhes de processos em segredo. Sincronização bidirecional (OAuth Google/Microsoft): pendente. | `/agenda` |
+| 12.05 | Videoconferência e transcrição | ⏳ Pendente | Só o campo de link da videoconferência. Gravação e transcrição não implementadas (exigem base legal e consentimento). | — |
+| 12.06 | Ata e encaminhamentos pós-reunião | ✅ Implementado | Ata após o início (decisões, documentos, notas, resultado); encaminhamentos são propostas e só viram tarefas quando a pessoa escolhe. | `/agenda` |
 
 ## 13 — Documentos, modelos e arquivos
 

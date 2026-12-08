@@ -36,6 +36,16 @@ Todas as telas autenticadas usam a mesma estrutura: menu lateral por permissão,
 | `/processos` | Lista com filtros e vistas | processos:view | 07.07 |
 | `/processos/novo` | Consulta DataJud com prévia ou cadastro manual | processos:create | 07.01, 07.02 |
 | `/processos/{id}` | Ficha completa | processos:view | 07.04–07.10, 08.04 |
+| `/publicacoes` | Caixa de entrada com abas (não tratadas, não lidas, minhas, status) e registro manual | publicacoes:view | 09.02, 09.07 |
+| `/publicacoes/{id}` | Texto original, observações separadas, vínculo, relação, providências, triagem por IA | publicacoes:view | 09.03–09.08 |
+| `/prazos` | Lista com urgência, data validada × calculada, prazo interno | prazos:view | 10.01, 10.06 |
+| `/prazos/novo` | Cadastro com prévia do cálculo (aceita pré-preenchimento da publicação/IA) | prazos:create | 10.01, 10.02, 10.04 |
+| `/prazos/{id}` | Datas, memória de cálculo, validação, revisão, protocolo, versões, anexos | prazos:view | 10.02–10.09 |
+| `/tarefas` | Minhas, Kanban, todas, atrasadas, carga de trabalho, modelos de fluxo, recorrentes | tarefas:view | 11.01–11.09 |
+| `/tarefas/{id}` | Checklist com itens críticos, comentários com menções, aprovação, reatribuição, anexos | tarefas:view | 11.02, 11.04, 11.05, 11.08 |
+| `/agenda` | Dia, semana, mês e lista com camadas de prazos e tarefas; conflitos; ata e encaminhamentos; link iCalendar | agenda:view | 12.01–12.04, 12.06 |
+| `/configuracoes/oabs` | OABs monitoradas, cobertura real e captura manual | publicacoes:view (edição: configuracoes:edit) | 09.01 |
+| `/configuracoes/calendario` | Calendário forense: entradas, importação CSV, datas móveis, aprovação | prazos:view (aprovação: prazos:approve + configuracoes:edit) | 10.03 |
 | `/configuracoes/escritorio` | Dados institucionais e versões | configuracoes:view | 01.06 |
 | `/configuracoes/membros` | Membros, convites, equipes, transferência | equipe:view | 03.01, 03.04 |
 | `/configuracoes/perfis` | Matriz de permissões | papeis:view | 03.02 |

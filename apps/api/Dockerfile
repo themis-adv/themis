@@ -17,6 +17,7 @@ ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build /app /app
 WORKDIR /app/apps/api
+RUN mkdir -p /data/storage && chown node:node /data/storage
 USER node
 EXPOSE 4000
 # Aplica migrações com o papel dono (DATABASE_OWNER_URL) e sobe a API com o papel da aplicação (DATABASE_URL).

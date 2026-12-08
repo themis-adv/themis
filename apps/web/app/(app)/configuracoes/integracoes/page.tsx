@@ -19,7 +19,7 @@ export default function Integrations() {
       <div className="space-y-6">
         <Card title={<>{dj.name} <Badge tone={TONE[dj.status]}>{label(dj.status)}</Badge></>}>
           <KV items={[['Método', dj.method], ['Escopo', dj.scope], ['Última consulta bem-sucedida', dj.lastSuccessAt ? fmtDate(dj.lastSuccessAt, true) : 'Nenhuma'],
-            ['Verificado ao vivo', dj.liveVerified ? 'Sim' : 'Não'], ['Consulta por CNJ', dj.features.consultaCnj ? 'Sim' : 'Não'], ['Monitoramento', dj.features.monitoramento ? 'Sim' : 'Não'], ['Busca por OAB', 'Não suportada'], ['Publicações', 'Não (fase 3)']]} />
+            ['Verificado ao vivo', dj.liveVerified ? 'Sim' : 'Não'], ['Consulta por CNJ', dj.features.consultaCnj ? 'Sim' : 'Não'], ['Monitoramento', dj.features.monitoramento ? 'Sim' : 'Não'], ['Busca por OAB', 'Não suportada'], ['Publicações', 'Via DJEN, por OAB (ver Publicações)']]} />
           {dj.status === 'nao_configurado' && <p className="mt-3 rounded bg-amber-50 p-3 text-sm text-amber-900">Configure <code>DATAJUD_API_KEY</code> no servidor com a chave pública vigente divulgada pelo CNJ. Enquanto isso, consultas e monitoramento ficam indisponíveis — nada é simulado.</p>}
           {dj.note && <p className="mt-2 text-xs text-slate-500">{dj.note}</p>}
           <details className="mt-4"><summary className="cursor-pointer text-sm font-medium">Tribunais cobertos ({dj.courts.length})</summary>

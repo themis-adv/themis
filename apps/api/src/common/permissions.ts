@@ -12,6 +12,10 @@ export const MODULES = {
   configuracoes: 'Configurações do escritório',
   integracoes: 'Integrações',
   financeiro: 'Financeiro',
+  publicacoes: 'Publicações e intimações',
+  prazos: 'Prazos',
+  tarefas: 'Tarefas e workflows',
+  agenda: 'Agenda e audiências',
 } as const;
 
 export const ACTIONS = {
@@ -49,17 +53,21 @@ export const DEFAULT_ROLES: { key: string; name: string; permissions: Permission
       processos: [...work, 'approve', 'export'],
       equipe: ['view'],
       integracoes: ['view'],
+      publicacoes: [...work, 'approve'],
+      prazos: [...work, 'approve'],
+      tarefas: [...work, 'approve'],
+      agenda: work,
     },
   },
   {
     key: 'auxiliar',
     name: 'Auxiliar',
-    permissions: { dashboard: ['view'], contatos: work, crm: ['view'], casos: work, processos: work, equipe: ['view'] },
+    permissions: { dashboard: ['view'], contatos: work, crm: ['view'], casos: work, processos: work, equipe: ['view'], publicacoes: work, prazos: work, tarefas: work, agenda: work },
   },
   {
     key: 'financeiro',
     name: 'Financeiro',
-    permissions: { dashboard: ['view'], contatos: ['view'], financeiro: ALL, casos: ['view'], processos: ['view'] },
+    permissions: { dashboard: ['view'], contatos: ['view'], financeiro: ALL, casos: ['view'], processos: ['view'], tarefas: work, agenda: ['view'] },
   },
 ];
 

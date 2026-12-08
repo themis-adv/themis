@@ -51,6 +51,10 @@ services:
       DATAJUD_BASE_URL: ${DATAJUD_BASE_URL:-https://api-publica.datajud.cnj.jus.br}
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       ENABLE_WORKER: ${ENABLE_WORKER:-1}
+      STORAGE_DIR: /data/storage
+      ATTACHMENT_MAX_MB: ${ATTACHMENT_MAX_MB:-20}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes: [anexos:/data/storage]
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 5s
@@ -64,4 +68,5 @@ services:
 
 volumes:
   pgdata:
+  anexos:
   redisdata:

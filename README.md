@@ -1,9 +1,11 @@
 # THEMIS — software jurídico
 
 SaaS multi-escritório para advocacia, construído a partir do *Catálogo Funcional THEMIS* (20 módulos, 143 funções).
-Esta entrega cobre a **fase 1: fundação + núcleo**: identidade e acesso, escritórios, perfis e equipes, auditoria, painel e busca, contatos, CRM e atendimentos, casos, processos e o conector real do DataJud (CNJ).
+Esta entrega cobre a **fase 1** (fundação + núcleo: identidade e acesso, escritórios, perfis e equipes, auditoria, painel e busca, contatos, CRM e atendimentos, casos, processos e o conector real do DataJud) e a **fase 3** (publicações com captura DJEN e triagem por IA, motor de prazos com calendário forense e dupla revisão, tarefas com Kanban, recorrências e fluxos, agenda com atas e exportação iCalendar).
 
-> Situação de cada função do catálogo: [`docs/matriz-requisitos.md`](docs/matriz-requisitos.md) — 45 implementadas, 19 parciais, 78 pendentes (fases 2–5), 1 não suportada.
+> **Integrações não verificadas ao vivo:** DataJud (sem chave neste ambiente), DJEN (a API só responde a servidores no Brasil) e Claude API (sem `ANTHROPIC_API_KEY` neste ambiente). Todas mostram “não configurado”/falha real em vez de simular dados.
+
+> Situação de cada função do catálogo: [`docs/matriz-requisitos.md`](docs/matriz-requisitos.md) — 70 implementadas, 25 parciais, 47 pendentes, 1 não suportada.
 
 | Painel | Ficha do processo |
 |---|---|

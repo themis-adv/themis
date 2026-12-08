@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AttachmentsController } from './attachments/attachments.controller';
+import { AttachmentsService } from './attachments/attachments.service';
 import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
 import { CasesController } from './cases/cases.controller';
@@ -12,6 +14,21 @@ import { ContactsService } from './contacts/contacts.service';
 import { CrmController } from './crm/crm.controller';
 import { CrmService } from './crm/crm.service';
 import { DashboardController } from './dashboard/dashboard.controller';
+import { CalendarService } from './deadlines/calendar.service';
+import { DeadlinesController } from './deadlines/deadlines.controller';
+import { DeadlinesService } from './deadlines/deadlines.service';
+import { PublicationsController } from './publications/publications.controller';
+import { PublicationsService } from './publications/publications.service';
+import { PublicationsWorker } from './publications/publications.worker';
+import { AgendaController } from './agenda/agenda.controller';
+import { AgendaService } from './agenda/agenda.service';
+import { RecurrenceWorker } from './tasks/recurrence.worker';
+import { DeadlineAlertsWorker } from './deadlines/alerts.worker';
+import { TasksController } from './tasks/tasks.controller';
+import { TasksService } from './tasks/tasks.service';
+import { WorkflowsService } from './tasks/workflows.service';
+import { AiController } from './ai/ai.controller';
+import { AiService } from './ai/ai.service';
 import { HealthController } from './health.controller';
 import { IntegrationsController } from './integrations/integrations.controller';
 import { MonitoringWorker } from './integrations/monitoring.worker';
@@ -28,10 +45,10 @@ import { ProcessesService } from './processes/processes.service';
   ],
   controllers: [
     HealthController, AuthController, OrgController, NotificationsController, ContactsController, CrmController,
-    CasesController, ProcessesController, IntegrationsController, DashboardController,
+    CasesController, ProcessesController, IntegrationsController, DashboardController, AttachmentsController, DeadlinesController, PublicationsController, TasksController, AgendaController, AiController,
   ],
   providers: [
-    AuthService, OrgService, ContactsService, CrmService, CasesService, ProcessesService, MonitoringWorker,
+    AuthService, OrgService, ContactsService, CrmService, CasesService, ProcessesService, MonitoringWorker, AttachmentsService, DeadlinesService, CalendarService, PublicationsService, PublicationsWorker, TasksService, WorkflowsService, RecurrenceWorker, DeadlineAlertsWorker, AgendaService, AiService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
   ],

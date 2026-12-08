@@ -29,7 +29,11 @@ export class IntegrationsController {
           courts: datajudCatalog(),
         },
         { key: 'busca_oab', name: 'Busca de processos por OAB', status: 'nao_suportado', scope: 'Nenhum provedor autorizado integrado. A API pública do DataJud não permite busca por OAB.' },
-        { key: 'publicacoes', name: 'Publicações (DJEN / Domicílio Judicial Eletrônico)', status: 'planejado', scope: 'Fase 3.' },
+        { key: 'djen', name: 'Publicações — DJEN (CNJ)', status: process.env.DJEN_ENABLED === '0' ? 'nao_configurado' : 'disponivel', scope: 'Captura por OAB/UF na API pública de comunicações processuais (comunicaapi.pje.jus.br). A API só responde a servidores no Brasil; não verificado ao vivo a partir do ambiente de desenvolvimento. O status e a última captura de cada OAB aparecem em Configurações › OABs monitoradas.' },
+        { key: 'domicilio', name: 'Domicílio Judicial Eletrônico', status: 'nao_suportado', scope: 'Sem API pública para terceiros. Registre as comunicações manualmente em Publicações.' },
+        { key: 'ia', name: 'IA — triagem de publicações (Claude API)', status: process.env.ANTHROPIC_API_KEY && process.env.AI_ENABLED !== '0' ? 'disponivel' : 'nao_configurado', scope: 'Resumo, providências e prazos sugeridos a partir do texto original; datas sempre pelo motor de prazos; toda sugestão exige aceite humano. Requer ANTHROPIC_API_KEY.' },
+        { key: 'ics', name: 'Exportação de agenda (iCalendar)', status: 'disponivel', scope: 'Link pessoal somente-leitura para Google Agenda, Outlook ou Apple. Alterações feitas lá não voltam para o THEMIS.' },
+        { key: 'calendarios', name: 'Sincronização bidirecional Google/Outlook', status: 'planejado', scope: 'Exige OAuth com Google/Microsoft; ainda não implementado.' },
         { key: 'email', name: 'E-mail (SMTP)', status: process.env.SMTP_HOST ? 'disponivel' : 'nao_configurado', scope: 'Confirmação de conta, convites, recuperação de senha.' },
       ],
     };

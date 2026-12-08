@@ -71,3 +71,13 @@ export async function signupAndLogin(app: INestApplication, mail: FakeMail, opts
 }
 
 export const totp = (secret: string) => authenticator.generate(secret);
+
+export async function invite(admin: Agent, app: INestApplication, mail: FakeMail, email: string, roleKey: string) {
+  const roles = (await admin.get('/roles').expect(200)).body;
+  await admin.post('/members/invite').send({ email, roleId: roles.find((r: any) => r.key === roleKey).id }).expect(201);
+  const ag = agent(app);
+  await ag.post(`/invites/${mail.lastLink(email, '/convite?token')}/accept-new`).send({ name: email.split('@')[0], password: 'senhaForte123', acceptTerms: true }).expect(201);
+  await ag.post('/auth/login').send({ email, password: 'senhaForte123' }).expect(200);
+  const me = (await ag.get('/auth/me').expect(200)).body;
+  return { ag, userId: me.user.id as string };
+}

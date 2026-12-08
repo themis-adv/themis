@@ -2,19 +2,9 @@ import { INestApplication } from '@nestjs/common';
 import { cnjCheckDigits } from '../../src/common/br-docs';
 import { DatajudClient } from '../../src/integrations/datajud';
 import { ProcessesService } from '../../src/processes/processes.service';
-import { agent, Agent, createApp, FakeMail, resetDb, signupAndLogin } from './helpers';
+import { createApp, FakeMail, invite, resetDb, signupAndLogin } from './helpers';
 
 const cnj = (n: string, j = '8', tr = '26') => `${n}${cnjCheckDigits(n, '2024', j, tr, '0100')}2024${j}${tr}0100`;
-
-async function invite(admin: Agent, app: INestApplication, mail: FakeMail, email: string, roleKey: string) {
-  const roles = (await admin.get('/roles').expect(200)).body;
-  await admin.post('/members/invite').send({ email, roleId: roles.find((r: any) => r.key === roleKey).id }).expect(201);
-  const ag = agent(app);
-  await ag.post(`/invites/${mail.lastLink(email, '/convite?token')}/accept-new`).send({ name: email.split('@')[0], password: 'senhaForte123', acceptTerms: true }).expect(201);
-  await ag.post('/auth/login').send({ email, password: 'senhaForte123' }).expect(200);
-  const me = (await ag.get('/auth/me').expect(200)).body;
-  return { ag, userId: me.user.id as string };
-}
 
 describe('Núcleo: contatos, CRM, casos e processos', () => {
   let app: INestApplication;
