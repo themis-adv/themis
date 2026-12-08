@@ -27,7 +27,7 @@ describe('Núcleo: contatos, CRM, casos e processos', () => {
     const list = await ag.get('/contacts?q=529982').expect(200);
     expect(list.body.total).toBe(1);
     const d = await ag.get(`/contacts/${c.body.id}`).expect(200);
-    expect(d.body.finance).toEqual({ available: false });
+    expect(d.body.finance).toEqual({ available: true });
     const me = (await ag.get('/auth/me')).body.user.id;
     await ag.post('/cases').send({ title: 'Ação indenizatória', clientId: c.body.id, responsibleId: me }).expect(201);
     await ag.delete(`/contacts/${c.body.id}`).expect(400);

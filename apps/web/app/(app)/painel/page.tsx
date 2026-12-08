@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { ArrowRight, CheckCircle2, Circle } from 'lucide-react';
 import { useSession } from '@/components/session';
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, Severity, useApi } from '@/components/ui';
-import { label } from '@/lib/api';
+import { label, money } from '@/lib/api';
 
 function Stat({ label: l, value, href, hint }: { label: string; value: number | string; href: string; hint?: string }) {
   return (
@@ -38,6 +38,11 @@ export default function Dashboard() {
         {c.publicacoes && <Stat label="Publicações não tratadas" value={c.publicacoes.naoTratadas} href="/publicacoes?pending=true" hint={`${c.publicacoes.naoLidas} não lida(s) · ${c.publicacoes.vinculoPendente} sem processo`} />}
         {c.tarefas && <Stat label="Minhas tarefas abertas" value={c.tarefas.minhas} href="/tarefas?view=minhas" hint={`${c.tarefas.atrasadas} atrasada(s) · ${c.tarefas.aguardandoMinhaRevisao} p/ revisar`} />}
         {c.agenda && <Stat label="Compromissos em 7 dias" value={c.agenda.proximos7d} href="/agenda" hint={`${c.agenda.audiencias7d} audiência(s)`} />}
+        {c.financeiro && <Stat label="A receber vencido" value={money(c.financeiro.receberVencido.total)} href="/financeiro?tab=lancamentos" hint={`${c.financeiro.receberVencido.count} conta(s) · ${money(c.financeiro.receber30d.total)} a receber em 30 dias`} />}
+        {c.financeiro && <Stat label="A pagar em 7 dias" value={money(c.financeiro.pagar7d.total)} href="/financeiro?tab=lancamentos" hint={`${c.financeiro.pagar7d.count} conta(s), incluindo vencidas`} />}
+        {c.contratos && <Stat label="Contratos aguardando" value={(c.contratos.porStatus.em_revisao ?? 0) + (c.contratos.porStatus.enviado ?? 0)} href="/contratos" hint={`${c.contratos.porStatus.em_revisao ?? 0} em revisão · ${c.contratos.porStatus.enviado ?? 0} aguardando assinatura`} />}
+        {c.documentos && <Stat label="Minutas em revisão" value={c.documentos.minutasEmRevisao} href="/documentos?tab=minutas" hint={`${c.documentos.enviadosPeloCliente7d} arquivo(s) enviados por clientes em 7 dias`} />}
+        {c.timesheet && <Stat label="Horas para aprovar" value={c.timesheet.aguardandoAprovacao} href="/horas?status=enviado" />}
         {c.clientes && <Stat label="Clientes" value={c.clientes.total} href="/contatos?isClient=true" />}
       </div>
 

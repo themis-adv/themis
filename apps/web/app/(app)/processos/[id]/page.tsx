@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { AccessEditor } from '@/components/access-editor';
 import { ContactPicker } from '@/components/contact-picker';
+import { LinkedDocuments, LinkedFinance, LinkedWork } from '@/components/linked';
 import { useMembers } from '@/components/members';
 import { blankProcess, ProcessFields, toProcessBody } from '@/components/process-fields';
 import { useSession } from '@/components/session';
@@ -35,7 +36,7 @@ export default function ProcessDetail() {
   const [syncing, setSyncing] = useState(false);
   if (r.loading) return <Loading />;
   if (r.error) return <ErrorBox error={r.error} />;
-  const { process: p, case: theCase, parties, movements, links, grants, runs, history, indicators, pending } = r.data;
+  const { process: p, case: theCase, parties, movements, links, grants, runs, history, indicators } = r.data;
   const editable = can('processos', 'edit') && p.status === 'ativo';
   const isOwner = p.responsibleId === me!.user.id || me!.role === 'admin';
   const run = async (fn: () => Promise<unknown>, ok?: string) => { try { await fn(); if (ok) toast(ok); r.reload(); return true; } catch (e) { setErrors(fieldErrors(e)); toast((e as Error).message, 'erro'); return false; } };
@@ -161,7 +162,9 @@ export default function ProcessDetail() {
         <p className="mb-3 text-sm text-slate-600">{p.secret ? 'Segredo de justiça: além do responsável e administradores, somente as pessoas abaixo veem este processo — inclusive em buscas, exportações e relatórios.' : `Acesso atual: ${label(p.visibility)}. Concessões valem para processos privados, de equipe ou em segredo.`}</p>
         <AccessEditor path={`/processes/${id}/access`} grants={grants} onSaved={r.reload} canEdit={isOwner} />
       </Card>}
-      {['prazos', 'documentos', 'financeiro'].includes(tab) && <Empty title="Módulo em desenvolvimento">{tab === 'prazos' ? `Prazos, publicações e tarefas: ${pending.prazos}.` : tab === 'documentos' ? `Documentos: ${pending.documentos}.` : `Financeiro: ${pending.financeiro}.`}</Empty>}
+      {tab === 'prazos' && <LinkedWork ctx={{ processId: p.id }} />}
+      {tab === 'documentos' && <LinkedDocuments ctx={{ processId: p.id }} />}
+      {tab === 'financeiro' && <LinkedFinance ctx={{ processId: p.id }} />}
       {tab === 'historico' && <Card><History rows={history} /></Card>}
 
       <Modal open={!!edit} onClose={() => setEdit(null)} title="Editar processo" wide footer={<Button onClick={async () => {

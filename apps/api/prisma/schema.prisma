@@ -1,4 +1,4 @@
-// THEMIS — esquema de dados (fases 1 e 3)
+// THEMIS — esquema de dados (fases 1, 3 e 4)
 // Toda tabela de negócio tem organizationId e política RLS (ver scripts/rls.sql).
 
 generator client {
@@ -261,6 +261,7 @@ model Contact {
   representative   String?
   notes            String?
   isClient         Boolean    @default(false)
+  billingOptOut    Boolean    @default(false) // não receber lembretes de cobrança (15.09)
   birthdayReminder Boolean    @default(false)
   consentNotes     String?
   mergedIntoId     String?    @db.Uuid
@@ -870,4 +871,538 @@ model AiAnalysis {
   decisionNote   String?
 
   @@index([organizationId, entityType, entityId])
+}
+
+// =====================================================================
+// Fase 4 — documentos, contratos, assinatura e financeiro
+// =====================================================================
+
+// ---------- Documentos (módulo 13) ----------
+
+model DocFolder {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String
+  parentId       String?  @db.Uuid
+  createdById    String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, parentId, name])
+}
+
+model Document {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  title          String
+  folderId       String?   @db.Uuid
+  category       String? // procuracao, contrato, peca, prova, documento_pessoal, comprovante, outro
+  tags           String[]  @default([])
+  contactId      String?   @db.Uuid
+  caseId         String?   @db.Uuid
+  processId      String?   @db.Uuid
+  contractId     String?   @db.Uuid
+  kind           String    @default("arquivo") // arquivo, minuta (texto editável gerado de modelo)
+  source         String    @default("upload") // upload, modelo, cliente, assinatura
+  isEvidence     Boolean   @default(false) // prova: versões nunca removidas
+  restricted     Boolean   @default(false) // sigilo: só criador, administradores e allowedUserIds
+  allowedUserIds String[]  @default([])
+  clientVisible  Boolean   @default(false) // pode ser incluído em link de compartilhamento
+  currentVersion Int       @default(1)
+  templateId     String?   @db.Uuid // versão exata do modelo usada
+  reviewStatus   String? // minutas: rascunho, em_revisao, revisada (revisão jurídica humana — 13.05)
+  reviewedById   String?   @db.Uuid
+  reviewedAt     DateTime?
+  searchText     String? // texto indexável (TXT/minuta); nunca devolvido em listagens
+  status         String    @default("ativo") // ativo, arquivado
+  createdById    String    @db.Uuid
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  versions DocumentVersion[]
+
+  @@index([organizationId, folderId])
+  @@index([organizationId, caseId])
+  @@index([organizationId, processId])
+  @@index([organizationId, contactId])
+}
+
+// Versões são imutáveis: a aplicação só insere e lê (13.03).
+model DocumentVersion {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  documentId     String   @db.Uuid
+  version        Int
+  filename       String?
+  mime           String?
+  size           Int?
+  sha256         String
+  storageKey     String? // arquivo
+  html           String? // minuta editável
+  scanStatus     String   @default("nao_verificado") // limpo, nao_verificado (antivírus não configurado)
+  comment        String?
+  createdById    String?  @db.Uuid // null = cliente (link de compartilhamento) ou provedor
+  createdAt      DateTime @default(now())
+
+  document Document @relation(fields: [documentId], references: [id])
+
+  @@unique([documentId, version])
+}
+
+// Modelos versionados (13.04 / 14.01); documentos guardam a versão exata usada.
+model DocumentTemplate {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  key            String
+  name           String
+  kind           String // peca, procuracao, contrato, declaracao, outro
+  body           String // HTML restrito com {variavel}
+  requiredVars   String[] @default([])
+  version        Int
+  active         Boolean  @default(true)
+  createdById    String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, key, version])
+}
+
+// Link de compartilhamento com cliente (13.06): só os documentos escolhidos, expira e é revogável.
+model ShareLink {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  tokenHash      String    @unique
+  title          String
+  documentIds    String[]  @default([])
+  contactId      String?   @db.Uuid
+  recipientEmail String?
+  allowUpload    Boolean   @default(false)
+  uploadFolderId String?   @db.Uuid
+  caseId         String?   @db.Uuid
+  processId      String?   @db.Uuid
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  revokedById    String?   @db.Uuid
+  createdById    String    @db.Uuid
+  createdAt      DateTime  @default(now())
+
+  @@index([organizationId])
+}
+
+model ShareEvent {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  shareId        String   @db.Uuid
+  action         String // aberto, download, envio, recebimento_confirmado
+  documentId     String?  @db.Uuid
+  ip             String?
+  userAgent      String?
+  at             DateTime @default(now())
+
+  @@index([organizationId, shareId])
+}
+
+// ---------- Contratos (módulo 14) ----------
+
+model Contract {
+  id                      String    @id @default(uuid()) @db.Uuid
+  organizationId          String    @db.Uuid
+  number                  Int
+  kind                    String // honorarios, procuracao, prestacao_servicos, outro
+  relation                String    @default("original") // original, aditivo, distrato
+  parentId                String?   @db.Uuid // contrato original (aditivos/distratos)
+  title                   String
+  contactId               String    @db.Uuid
+  caseId                  String?   @db.Uuid
+  processId               String?   @db.Uuid
+  responsibleId           String    @db.Uuid
+  scope                   String?
+  status                  String    @default("rascunho") // rascunho, em_revisao, aprovado, enviado, assinado, arquivado, cancelado
+  currentVersion          Int       @default(1)
+  sentVersion             Int? // versão travada enviada para assinatura
+  signedVersion           Int?
+  signatureLevel          String    @default("simples") // simples, avancada, qualificada (Lei 14.063/2020)
+  signers                 Json      @default("[]") // [{name, email, phone, cpf, role, authMode}]
+  fees                    Json? // { modality, total, installments, firstDueDate, successPercent, successTrigger, hourlyRate }
+  feesApprovedById        String?   @db.Uuid
+  feesApprovedAt          DateTime?
+  effectiveFrom           DateTime? @db.Date
+  effectiveTo             DateTime? @db.Date
+  templateId              String?   @db.Uuid
+  documentId              String?   @db.Uuid // documento da biblioteca com PDF assinado
+  installmentsGeneratedAt DateTime?
+  createdById             String    @db.Uuid
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  versions ContractVersion[]
+
+  @@unique([organizationId, number])
+  @@index([organizationId, status])
+}
+
+// Versões imutáveis (só inserção): alteração gera nova versão (14.02).
+model ContractVersion {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  contractId     String   @db.Uuid
+  version        Int
+  html           String
+  sha256         String
+  note           String?
+  createdById    String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  contract Contract @relation(fields: [contractId], references: [id])
+
+  @@unique([contractId, version])
+}
+
+model ContractEvent {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  contractId     String   @db.Uuid
+  fromStatus     String?
+  toStatus       String
+  version        Int?
+  actorId        String?  @db.Uuid // null = provedor de assinatura (webhook)
+  note           String?
+  at             DateTime @default(now())
+
+  @@index([organizationId, contractId])
+}
+
+model SignatureRequest {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  contractId     String    @db.Uuid
+  version        Int
+  provider       String // zapsign, manual
+  externalId     String? // token do documento no provedor
+  level          String
+  status         String    @default("aguardando") // aguardando, concluido, recusado, expirado, cancelado, erro
+  statusReason   String?
+  pdfSha256      String // hash do PDF enviado
+  signers        Json      @default("[]") // [{name, email, token, signUrl, status, signedAt}]
+  expiresAt      DateTime? @db.Date
+  signedSha256   String?
+  lastSyncAt     DateTime?
+  remindersSent  Int       @default(0)
+  lastReminderAt DateTime?
+  createdById    String    @db.Uuid
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([provider, externalId])
+  @@index([organizationId, contractId])
+}
+
+// ---------- Integrações com provedores (ZapSign, Asaas) ----------
+
+// Credenciais por escritório, criptografadas (SECRETS_KEY). Rotação: nova credencial substitui a ativa.
+model ProviderCredential {
+  id               String    @id @default(uuid()) @db.Uuid
+  organizationId   String    @db.Uuid
+  provider         String // zapsign, asaas
+  environment      String // sandbox, producao
+  secretEnc        String
+  secretHint       String // últimos 4 caracteres
+  webhookTokenHash String // token que o provedor envia no cabeçalho do webhook
+  status           String    @default("pendente") // pendente, ativo, falha, revogado
+  statusReason     String?
+  lastCheckAt      DateTime?
+  createdById      String    @db.Uuid
+  createdAt        DateTime  @default(now())
+  revokedAt        DateTime?
+
+  @@index([organizationId, provider])
+}
+
+// Caixa de entrada de webhooks: idempotência por (provider, eventKey).
+model ProviderEvent {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  provider       String
+  credentialId   String    @db.Uuid
+  eventKey       String
+  type           String
+  externalId     String?
+  payload        Json
+  receivedAt     DateTime  @default(now())
+  processedAt    DateTime?
+  attempts       Int       @default(0)
+  error          String?
+
+  @@unique([provider, eventKey])
+  @@index([organizationId, processedAt])
+}
+
+// ---------- Financeiro (módulo 15) ----------
+
+model FinAccount {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String
+  kind           String // banco, caixa, provedor
+  bank           String?
+  agency         String?
+  number         String?
+  openingBalance Decimal  @default(0) @db.Decimal(14, 2)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, name])
+}
+
+// Categoria versionada: lançamentos apontam para a versão usada (15.01).
+model FinCategory {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  key            String
+  name           String
+  type           String // receita, despesa
+  parentKey      String?
+  version        Int
+  active         Boolean  @default(true)
+  createdById    String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, key, version])
+}
+
+model CostCenter {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String
+  teamId         String?  @db.Uuid
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, name])
+}
+
+// Lançamento (conta a receber / a pagar). Previsto ≠ realizado ≠ conciliado (15.02).
+model FinEntry {
+  id              String    @id @default(uuid()) @db.Uuid
+  organizationId  String    @db.Uuid
+  type            String // receita, despesa
+  nature          String    @default("operacional") // operacional, honorario, custa, adiantamento_cliente, reembolso
+  expenseClass    String? // custas: custo_proprio, reembolsavel, adiantado_cliente (15.05)
+  reimburseStatus String? // pendente, faturado, reembolsado
+  description     String
+  contactId       String?   @db.Uuid
+  caseId          String?   @db.Uuid
+  processId       String?   @db.Uuid
+  contractId      String?   @db.Uuid
+  feeAgreementId  String?   @db.Uuid
+  invoiceId       String?   @db.Uuid
+  categoryId      String    @db.Uuid
+  accountId       String?   @db.Uuid
+  costCenterId    String?   @db.Uuid
+  competence      DateTime  @db.Date // 1º dia do mês de competência
+  dueDate         DateTime  @db.Date
+  amount          Decimal   @db.Decimal(14, 2)
+  status          String    @default("previsto") // previsto, parcial, realizado, cancelado
+  installment     Int?
+  installments    Int?
+  groupId         String?   @db.Uuid // parcelamento
+  origin          String    @default("manual") // manual, contrato, exito, fatura, timesheet
+  originKey       String? // idempotência de geração automática
+  canceledAt      DateTime?
+  cancelReason    String?
+  createdById     String    @db.Uuid
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  movements FinMovement[]
+
+  @@unique([organizationId, originKey])
+  @@index([organizationId, type, status, dueDate])
+  @@index([organizationId, contactId])
+}
+
+// Movimentos: pagamento, estorno e crédito são operações distintas; nunca editados (15.06).
+model FinMovement {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  entryId        String?   @db.Uuid
+  kind           String // pagamento, estorno, credito
+  amount         Decimal   @db.Decimal(14, 2) // sempre positivo
+  occurredAt     DateTime  @db.Date
+  accountId      String?   @db.Uuid
+  method         String? // pix, boleto, cartao, transferencia, dinheiro, outro
+  source         String    @default("manual") // manual, asaas
+  externalId     String? // id do provedor + evento (idempotência)
+  contactId      String?   @db.Uuid
+  reversesId     String?   @db.Uuid
+  note           String?
+  reconciledAt   DateTime?
+  reconciledById String?   @db.Uuid
+  createdById    String?   @db.Uuid
+  createdAt      DateTime  @default(now())
+
+  entry FinEntry? @relation(fields: [entryId], references: [id])
+
+  @@unique([organizationId, source, externalId])
+  @@index([organizationId, occurredAt])
+}
+
+// Honorários (15.03): fixo, parcelado, êxito, hora — vinculados a contrato/caso.
+model FeeAgreement {
+  id                   String    @id @default(uuid()) @db.Uuid
+  organizationId       String    @db.Uuid
+  contactId            String    @db.Uuid
+  contractId           String?   @db.Uuid
+  caseId               String?   @db.Uuid
+  processId            String?   @db.Uuid
+  modality             String // fixo, parcelado, exito, hora
+  description          String
+  totalAmount          Decimal?  @db.Decimal(14, 2)
+  installments         Int?
+  firstDueDate         DateTime? @db.Date
+  successPercent       Decimal?  @db.Decimal(5, 2)
+  successTrigger       String?
+  successStatus        String? // aguardando, confirmado, faturado
+  successBaseAmount    Decimal?  @db.Decimal(14, 2)
+  successConfirmedById String?   @db.Uuid
+  successConfirmedAt   DateTime?
+  successEvidence      String?
+  hourlyRate           Decimal?  @db.Decimal(14, 2)
+  financialResponsible String?   @db.Uuid
+  status               String    @default("ativo") // ativo, encerrado
+  createdById          String    @db.Uuid
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([organizationId, contactId])
+}
+
+model TimeEntry {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  userId         String    @db.Uuid
+  caseId         String?   @db.Uuid
+  processId      String?   @db.Uuid
+  taskId         String?   @db.Uuid
+  contactId      String?   @db.Uuid
+  startedAt      DateTime
+  endedAt        DateTime? // null = cronômetro em andamento
+  minutes        Int?
+  description    String
+  billable       Boolean   @default(true)
+  rate           Decimal?  @db.Decimal(14, 2)
+  status         String    @default("rascunho") // rascunho, enviado, aprovado, rejeitado, faturado
+  reviewedById   String?   @db.Uuid
+  reviewedAt     DateTime?
+  reviewNote     String?
+  invoiceId      String?   @db.Uuid
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId, userId, startedAt])
+}
+
+// Fatura/demonstrativo (15.10). Não é nota fiscal.
+model Invoice {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  number         Int
+  contactId      String    @db.Uuid
+  caseId         String?   @db.Uuid
+  issueDate      DateTime  @db.Date
+  dueDate        DateTime  @db.Date
+  items          Json      @default("[]") // [{kind, refId, description, quantity, unitPrice, amount}]
+  subtotal       Decimal   @db.Decimal(14, 2)
+  discount       Decimal   @default(0) @db.Decimal(14, 2)
+  taxes          Json      @default("[]") // [{name, rate, amount, withheld}]
+  total          Decimal   @db.Decimal(14, 2)
+  status         String    @default("rascunho") // rascunho, emitida, paga, cancelada
+  entryId        String?   @db.Uuid
+  notes          String?
+  orgSnapshot    Json? // dados do escritório na emissão
+  createdById    String    @db.Uuid
+  issuedAt       DateTime?
+  canceledAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([organizationId, number])
+}
+
+// Cobrança emitida em provedor (15.07). Uma cobrança ativa por lançamento.
+model Charge {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  entryId        String   @db.Uuid
+  provider       String // asaas
+  credentialId   String   @db.Uuid
+  externalId     String?
+  customerId     String? // cliente no provedor
+  method         String // boleto, pix, cartao, indefinido
+  amount         Decimal  @db.Decimal(14, 2)
+  dueDate        DateTime @db.Date
+  status         String   @default("criando") // criando, pendente, vencida, recebida, estornada, cancelada, erro
+  providerStatus String?
+  invoiceUrl     String?
+  bankSlipUrl    String?
+  pixPayload     String?
+  error          String?
+  createdById    String   @db.Uuid
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([provider, externalId])
+  @@index([organizationId, entryId])
+}
+
+// Régua de cobrança (15.09)
+model DunningRule {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @db.Uuid
+  name            String
+  offsets         Int[] // dias relativos ao vencimento (-3 = 3 dias antes)
+  channel         String   @default("email")
+  subject         String
+  body            String // texto com {cliente.nome}, {valor}, {vencimento}, {descricao}, {link}
+  minIntervalDays Int      @default(3)
+  maxPerEntry     Int      @default(4)
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model DunningSend {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  ruleId         String   @db.Uuid
+  entryId        String   @db.Uuid
+  offset         Int
+  channel        String
+  recipient      String?
+  status         String // enviado, falha, ignorado
+  reason         String?
+  sentAt         DateTime @default(now())
+
+  @@unique([entryId, ruleId, offset])
+  @@index([organizationId, entryId])
+}
+
+// Extrato importado (OFX/CSV) para conciliação (15.11)
+model StatementLine {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  accountId      String    @db.Uuid
+  batchId        String    @db.Uuid
+  date           DateTime  @db.Date
+  amount         Decimal   @db.Decimal(14, 2) // positivo = entrada
+  description    String
+  fitId          String?
+  dedupHash      String
+  status         String    @default("pendente") // pendente, conciliado, ignorado
+  movementId     String?   @db.Uuid
+  reconciledById String?   @db.Uuid
+  reconciledAt   DateTime?
+  note           String?
+  createdAt      DateTime  @default(now())
+
+  @@unique([accountId, dedupHash])
+  @@index([organizationId, accountId, status])
 }

@@ -18,6 +18,7 @@ const contactSchema = z.object({
   notes: z.string().max(5000).nullable().optional(),
   isClient: z.boolean().optional(),
   birthdayReminder: z.boolean().optional(),
+  billingOptOut: z.boolean().optional(),
   consentNotes: z.string().max(1000).nullable().optional(),
 });
 

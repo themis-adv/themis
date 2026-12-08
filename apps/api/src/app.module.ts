@@ -29,6 +29,19 @@ import { TasksService } from './tasks/tasks.service';
 import { WorkflowsService } from './tasks/workflows.service';
 import { AiController } from './ai/ai.controller';
 import { AiService } from './ai/ai.service';
+import { DocumentsController } from './documents/documents.controller';
+import { DocumentsService } from './documents/documents.service';
+import { SharesService } from './documents/shares.service';
+import { TemplatesService } from './documents/templates.service';
+import { ContractsController } from './contracts/contracts.controller';
+import { ContractsService } from './contracts/contracts.service';
+import { BillingService } from './finance/billing.service';
+import { FinanceController, TimesheetController } from './finance/finance.controller';
+import { FinanceService } from './finance/finance.service';
+import { FinanceWorker } from './finance/finance.worker';
+import { TimesheetService } from './finance/timesheet.service';
+import { ProvidersController } from './providers/providers.controller';
+import { ProvidersService } from './providers/providers.service';
 import { HealthController } from './health.controller';
 import { IntegrationsController } from './integrations/integrations.controller';
 import { MonitoringWorker } from './integrations/monitoring.worker';
@@ -45,10 +58,12 @@ import { ProcessesService } from './processes/processes.service';
   ],
   controllers: [
     HealthController, AuthController, OrgController, NotificationsController, ContactsController, CrmController,
-    CasesController, ProcessesController, IntegrationsController, DashboardController, AttachmentsController, DeadlinesController, PublicationsController, TasksController, AgendaController, AiController,
+    CasesController, ProcessesController, IntegrationsController, DashboardController, AttachmentsController, DeadlinesController, PublicationsController, TasksController, AgendaController, AiController, DocumentsController,
+    ContractsController, ProvidersController, FinanceController, TimesheetController,
   ],
   providers: [
-    AuthService, OrgService, ContactsService, CrmService, CasesService, ProcessesService, MonitoringWorker, AttachmentsService, DeadlinesService, CalendarService, PublicationsService, PublicationsWorker, TasksService, WorkflowsService, RecurrenceWorker, DeadlineAlertsWorker, AgendaService, AiService,
+    AuthService, OrgService, ContactsService, CrmService, CasesService, ProcessesService, MonitoringWorker, AttachmentsService, DeadlinesService, CalendarService, PublicationsService, PublicationsWorker, TasksService, WorkflowsService, RecurrenceWorker, DeadlineAlertsWorker, AgendaService, AiService, DocumentsService, TemplatesService, SharesService,
+    ContractsService, ProvidersService, FinanceService, BillingService, TimesheetService, FinanceWorker,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
   ],

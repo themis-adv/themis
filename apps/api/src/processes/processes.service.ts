@@ -178,7 +178,6 @@ export class ProcessesService {
           ultimoMovimento: movements[0]?.occurredAt ?? null,
           diasSemMovimento: movements[0] ? Math.floor((Date.now() - movements[0].occurredAt.getTime()) / 86_400_000) : null,
         },
-        pending: { publicacoes: 'fase 3', prazos: 'fase 3', tarefas: 'fase 3', documentos: 'fase 4', financeiro: 'fase 4' },
       };
     });
   }

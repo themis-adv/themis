@@ -21,9 +21,12 @@ export const PUBLIC = 'themis:public';
 export const NO_ORG = 'themis:no-org';
 export const PERM = 'themis:perm';
 export const ALLOW_MFA_PENDING = 'themis:mfa-pending';
+export const WEBHOOK = 'themis:webhook';
 
 /** Rota sem autenticação. */
 export const Public = () => SetMetadata(PUBLIC, true);
+/** Webhook de provedor: público e sem cabeçalho CSRF; o serviço autentica pelo token do provedor. */
+export const Webhook = () => SetMetadata(WEBHOOK, true);
 /** Autenticada, mas não exige escritório ativo. */
 export const NoOrg = () => SetMetadata(NO_ORG, true);
 /** Permitida durante a etapa de segundo fator. */

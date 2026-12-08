@@ -5,7 +5,7 @@ import { api } from '@/lib/api';
 import { Button, useApi, useToast } from './ui';
 
 /** Anexos de tarefa, prazo, publicação ou compromisso. Download sempre passa pela checagem de permissão da API. */
-export function Attachments({ type, id, canUpload, onUploaded }: { type: 'task' | 'deadline' | 'publication' | 'event'; id: string; canUpload: boolean; onUploaded?: (att: any) => void }) {
+export function Attachments({ type, id, canUpload, onUploaded }: { type: 'task' | 'deadline' | 'publication' | 'event' | 'fin_entry'; id: string; canUpload: boolean; onUploaded?: (att: any) => void }) {
   const r = useApi<any[]>(`/attachments/${type}/${id}`);
   const toast = useToast();
   const ref = useRef<HTMLInputElement>(null);

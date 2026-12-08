@@ -77,6 +77,16 @@ export const LABELS: Record<string, string> = {
   provisorio: 'Provisório', definitivo: 'Definitivo', aprovado_cal: 'Aprovado', revogado: 'Revogado',
   feriado: 'Feriado', suspensao_prazos: 'Suspensão de prazos', expediente_encerrado: 'Expediente encerrado', calendario_conferido: 'Calendário conferido',
   tribunal: 'Tribunal', comarca: 'Comarca', nacional_extra: 'Nacional (extra)',
+  // fase 4
+  arquivo: 'Arquivo', minuta: 'Minuta', revisada: 'Revisada', procuracao: 'Procuração', contrato: 'Contrato', peca: 'Peça', prova: 'Prova', documento_pessoal: 'Documento pessoal', comprovante: 'Comprovante', correspondencia: 'Correspondência',
+  aditivo: 'Aditivo', distrato: 'Distrato', declaracao: 'Declaração', original: 'Original', nao_verificado: 'Não verificado', limpo: 'Sem ameaças', infectado: 'Infectado',
+  honorarios: 'Honorários', prestacao_servicos: 'Prestação de serviços', enviado: 'Enviado', assinado: 'Assinado', simples: 'Simples', avancada: 'Avançada', qualificada: 'Qualificada (ICP-Brasil)',
+  aguardando: 'Aguardando', enviando: 'Enviando', recusado: 'Recusado', expirado: 'Expirado',
+  receita: 'Receita', despesa: 'Despesa', previsto: 'Em aberto', operacional: 'Operacional', honorario: 'Honorário', custa: 'Custa', adiantamento_cliente: 'Adiantamento de cliente', reembolso: 'Reembolso',
+  custo_proprio: 'Custo do escritório', reembolsavel: 'Reembolsável pelo cliente', adiantado_cliente: 'Pago com adiantamento do cliente', faturado: 'Faturado',
+  pagamento: 'Pagamento', estorno: 'Estorno', credito: 'Crédito do cliente', pix: 'Pix', boleto: 'Boleto', cartao: 'Cartão', transferencia: 'Transferência', dinheiro: 'Dinheiro',
+  fixo: 'Fixo', parcelado: 'Parcelado', hora: 'Por hora', misto: 'Misto', emitida: 'Emitida', paga: 'Paga', vencida: 'Vencida', estornada: 'Estornada', criando: 'Criando',
+  rejeitado: 'Rejeitado', conciliado: 'Conciliado', banco: 'Banco', caixa: 'Caixa', provedor: 'Provedor', sandbox: 'Sandbox (testes)', producao: 'Produção', enviado_email: 'Enviado',
   recurso: 'Recurso', incidente: 'Incidente', apenso: 'Apenso', dependente: 'Dependente', conexo: 'Conexo',
 };
 export const label = (k?: string | null) => (k ? LABELS[k] ?? k : '—');
@@ -90,3 +100,15 @@ export const todayIso = () => new Date().toLocaleDateString('en-CA', { timeZone:
 /** datetime-local (horário de Brasília) -> ISO com offset. */
 export const localToIso = (v: string) => (v ? `${v}:00-03:00` : null);
 export const isoToLocal = (v?: string | null) => (v ? new Date(v).toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' }).slice(0, 16).replace(' ', 'T') : '');
+
+/** Valor decimal da API ("1234.5") -> R$ 1.234,50. */
+export const money = (v?: string | number | null) => (v == null || v === '' ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
+/** Entrada do usuário ("1.234,56" ou "1234.56") -> "1234.56" (ou null). */
+export const parseMoney = (v: string) => {
+  let s = v.trim().replace(/[R$\s]/g, '');
+  if (/,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+  return /^\d{1,12}(\.\d{1,2})?$/.test(s) ? s : null;
+};
+export const kb = (n?: number | null) => (n == null ? '—' : n < 1024 * 1024 ? `${Math.max(1, Math.ceil(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+/** Situação de lançamento financeiro (rótulos próprios: "realizado" aqui é "pago"). */
+export const FIN_STATUS: Record<string, string> = { previsto: 'Em aberto', parcial: 'Pago em parte', realizado: 'Pago', cancelado: 'Cancelado' };

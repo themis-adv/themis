@@ -2,8 +2,9 @@
 
 import { Badge, Card, ErrorBox, KV, Loading, PageHeader, Table, useApi } from '@/components/ui';
 import { fmtDate, label } from '@/lib/api';
+import { ProviderCard } from '@/components/provider-card';
 
-const TONE: Record<string, 'green' | 'atencao' | 'neutral' | 'critico'> = { disponivel: 'green', nao_configurado: 'atencao', nao_suportado: 'neutral', planejado: 'neutral' };
+const TONE: Record<string, 'green' | 'atencao' | 'neutral' | 'critico'> = { disponivel: 'green', nao_configurado: 'atencao', nao_suportado: 'neutral', planejado: 'neutral', erro: 'critico' };
 
 // 08.01 Catálogo de integrações e saúde dos conectores
 export default function Integrations() {
@@ -12,7 +13,7 @@ export default function Integrations() {
   if (r.loading) return <Loading />;
   if (r.error) return <ErrorBox error={r.error} />;
   const dj = r.data.connectors.find((c: any) => c.key === 'datajud');
-  const others = r.data.connectors.filter((c: any) => c.key !== 'datajud');
+  const others = r.data.connectors.filter((c: any) => !['datajud', 'zapsign', 'asaas'].includes(c.key));
   return (
     <>
       <PageHeader title="Integrações" subtitle="O que está conectado de verdade, o que falta configurar e o que ainda não é suportado." />
@@ -27,6 +28,7 @@ export default function Integrations() {
             <p className="mt-2 text-xs text-slate-500">STF e CNJ não fazem parte da API pública.</p>
           </details>
         </Card>
+        <div className="grid gap-6 lg:grid-cols-2"><ProviderCard provider="zapsign" /><ProviderCard provider="asaas" /></div>
         <div className="grid gap-6 md:grid-cols-3">{others.map((c: any) => (
           <Card key={c.key} title={<>{c.name} <Badge tone={TONE[c.status] ?? 'neutral'}>{label(c.status)}</Badge></>}><p className="text-sm text-slate-600">{c.scope}</p></Card>
         ))}</div>

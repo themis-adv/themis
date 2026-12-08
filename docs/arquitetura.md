@@ -10,16 +10,20 @@ Navegador ──HTTPS──▶ Web (Next.js 15, React 19)  ──/api/* (mesma o
                                                                              │   ├─ DataJud — API Pública do CNJ (HTTPS)
                                                                              │   ├─ DJEN — comunicaapi.pje.jus.br (HTTPS, só de servidor no Brasil)
                                                                              │   ├─ Claude API — triagem de publicações (HTTPS, opcional)
-                                                                             │   └─ Disco/volume de anexos (STORAGE_DIR)
+                                                                             │   ├─ ZapSign — assinatura eletrônica (HTTPS + webhook)
+                                                                             │   ├─ Asaas — boleto, Pix e cartão (HTTPS + webhook)
+                                                                             │   ├─ ClamAV — antivírus dos uploads (TCP, opcional)
+                                                                             │   └─ Disco/volume de anexos e documentos (STORAGE_DIR)
                                                                              └─ Workers (mesmo processo; ENABLE_WORKER=1): monitoramento DataJud,
-                                                                                captura DJEN, tarefas recorrentes, alertas de prazo
+                                                                                captura DJEN, tarefas recorrentes, alertas de prazo,
+                                                                                régua de cobrança e sincronização com provedores
 ```
 
 Monorepo pnpm:
 
 | Pasta | Conteúdo |
 |---|---|
-| `apps/api` | API NestJS: módulos `auth`, `org`, `contacts`, `crm`, `cases`, `processes`, `integrations`, `dashboard`, `notifications`, `publications`, `deadlines`, `tasks`, `agenda`, `ai`, `attachments`, `common` |
+| `apps/api` | API NestJS: módulos `auth`, `org`, `contacts`, `crm`, `cases`, `processes`, `integrations`, `dashboard`, `notifications`, `publications`, `deadlines`, `tasks`, `agenda`, `ai`, `attachments`, `documents`, `contracts`, `finance`, `providers`, `common` |
 | `apps/api/prisma` | Esquema, migrações (inclui o SQL de RLS) e seed de demonstração |
 | `apps/api/test` | Testes unitários e de integração (API real + PostgreSQL real) |
 | `apps/web` | Next.js (App Router), Tailwind v4, componentes acessíveis próprios |
@@ -63,6 +67,13 @@ Monorepo pnpm:
 | `Event`, `CalendarFeed` | escritório | Ata em `minutes` (sem gravação); feed ICS guarda só o hash do token |
 | `Attachment` | escritório | Arquivo em `STORAGE_DIR/{org}/{aaaa-mm}/{uuid}` com SHA-256 |
 | `AiAnalysis` | escritório | Sugestões de IA com modelo, versão do prompt, hash da entrada e decisão humana; sem `DELETE` |
+| `DocFolder`, `Document`, `DocumentVersion`, `DocumentTemplate` | escritório | Versões imutáveis com SHA-256 e estado do antivírus; texto extraído para busca (nunca devolvido); modelos versionados |
+| `ShareLink`, `ShareEvent` | escritório | Link com hash do token, expiração, lista explícita de documentos e registro de cada acesso |
+| `Contract`, `ContractVersion`, `ContractEvent`, `SignatureRequest` | escritório | Fluxo com eventos; versão travada no envio; aditivo/distrato por `parentId` |
+| `ProviderCredential`, `ProviderEvent` | escritório | Chave criptografada (AES-256-GCM), hash do token de webhook; eventos com chave única para idempotência |
+| `FinAccount`, `FinCategory`, `CostCenter` | escritório | Categorias versionadas; desativar em vez de apagar quando há lançamentos |
+| `FinEntry`, `FinMovement`, `StatementLine` | escritório | Previsto × realizado × conciliado; valores `DECIMAL(14,2)`; movimentos só por inserção (estorno é outro movimento) |
+| `FeeAgreement`, `TimeEntry`, `Invoice`, `Charge`, `DunningRule`, `DunningSend` | escritório | Honorários, horas com aprovação, faturas (não são nota fiscal), cobranças no provedor e envios da régua |
 
 ## Fluxo do monitoramento DataJud
 
@@ -82,3 +93,15 @@ Monorepo pnpm:
 ## Alertas de prazo
 
 O worker `deadline-alerts` roda de hora em hora. Para cada prazo aberto, calcula dias úteis restantes até a data efetiva (validada, ou calculada se ainda não validada) e notifica responsável e revisor uma vez por nível (atenção, urgente, crítico, vencido), conforme `Organization.urgencyRules` (padrão 5/3/1 dias úteis). Se a data mudar, o ciclo recomeça.
+
+## Assinatura eletrônica (ZapSign)
+
+1. Contrato aprovado → `send`: o PDF da versão atual é gerado, a versão é travada e o documento é criado na ZapSign com os signatários e o nível de assinatura. Guardamos o token do documento e os links de assinatura.
+2. A ZapSign chama `POST /api/webhooks/zapsign/{credencial}`; o evento é gravado em `ProviderEvent` (único por chave) e só então aplicado: `assinado` baixa o PDF assinado e grava uma nova versão em Documentos; `recusado`/`expirado` encerram o pedido.
+3. Se o webhook falhar ou não chegar, o worker consulta a cada 30 min os pedidos `aguardando` e repete eventos não processados (até 10 tentativas).
+
+## Cobranças (Asaas)
+
+1. Lançamento a receber → `charge`: cria ou reaproveita o cliente na Asaas e emite a cobrança (boleto, Pix ou cartão) com o valor e o vencimento do lançamento, que ficam travados enquanto a cobrança estiver ativa.
+2. Um webhook `PAYMENT_*` não é aplicado pelo corpo: a API consulta a cobrança na Asaas (fonte da verdade) e só então registra o `FinMovement` de pagamento (único pelo id do pagamento) ou o estorno, quando o reembolso está concluído. Estados intermediários de reembolso/contestação não mudam o caixa. Cobrança não emitida pelo THEMIS é ignorada.
+3. O worker atualiza cobranças `pendente`/`vencida` a cada 30 min e roda a régua de cobrança uma vez por dia (12h UTC), respeitando intervalo mínimo, limite por lançamento e opt-out do contato.

@@ -3,7 +3,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 
-export type Module = 'dashboard' | 'contatos' | 'crm' | 'casos' | 'processos' | 'equipe' | 'papeis' | 'auditoria' | 'configuracoes' | 'integracoes' | 'financeiro' | 'publicacoes' | 'prazos' | 'tarefas' | 'agenda';
+export type Module = 'dashboard' | 'contatos' | 'crm' | 'casos' | 'processos' | 'equipe' | 'papeis' | 'auditoria' | 'configuracoes' | 'integracoes' | 'financeiro' | 'publicacoes' | 'prazos' | 'tarefas' | 'agenda' | 'documentos' | 'contratos' | 'timesheet';
 export type Action = 'view' | 'create' | 'edit' | 'delete' | 'approve' | 'export';
 
 export interface Me {

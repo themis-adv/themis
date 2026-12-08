@@ -7,8 +7,8 @@ const FEATURES: { title: string; text: string; status: 'disponivel' | 'beta' | '
   { title: 'Casos e processos', text: 'Pasta digital, número CNJ validado, partes e polos, recursos e apensos, sigilo por registro e encerramento com resultado.', status: 'disponivel' },
   { title: 'Consulta ao DataJud (CNJ)', text: 'Importação de processos públicos e movimentações pela API pública do CNJ, com transparência sobre cobertura e falhas.', status: 'beta' },
   { title: 'Segurança', text: 'Verificação em duas etapas, perfis de acesso, isolamento por escritório no banco de dados e trilha de auditoria encadeada.', status: 'disponivel' },
-  { title: 'Publicações, prazos e tarefas', text: 'Caixa de intimações, cálculo determinístico de prazos com memória de cálculo, workflows e agenda.', status: 'planejado' },
-  { title: 'Documentos, contratos e financeiro', text: 'Modelos com variáveis, assinatura eletrônica, honorários, cobranças e conciliação.', status: 'planejado' },
+  { title: 'Publicações, prazos e tarefas', text: 'Caixa de intimações, cálculo determinístico de prazos com memória de cálculo, workflows e agenda.', status: 'disponivel' },
+  { title: 'Documentos, contratos e financeiro', text: 'Modelos com variáveis, assinatura eletrônica (ZapSign), honorários, timesheet, cobranças (Asaas) e conciliação.', status: 'beta' },
   { title: 'IA jurídica', text: 'Resumos, sugestão de prazos e minutas — sempre com fonte e aprovação humana.', status: 'planejado' },
 ];
 const STATUS = { disponivel: ['Disponível', 'bg-emerald-50 text-emerald-800'], beta: ['Beta', 'bg-blue-50 text-blue-800'], planejado: ['Planejado', 'bg-slate-100 text-slate-700'] } as const;

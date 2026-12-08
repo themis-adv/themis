@@ -1,7 +1,7 @@
 'use client';
 
 import clsx from 'clsx';
-import { Bell, Briefcase, CalendarDays, CalendarRange, ClipboardList, Hourglass, Newspaper, BadgeCheck, Building2, ChevronDown, FolderKanban, Gavel, LayoutDashboard, LogOut, Plug, Plus, Search, Settings, ShieldCheck, User, Users } from 'lucide-react';
+import { Bell, FileText, FileSignature, Wallet, Briefcase, CalendarDays, CalendarRange, ClipboardList, Hourglass, Newspaper, BadgeCheck, Building2, ChevronDown, FolderKanban, Gavel, LayoutDashboard, LogOut, Plug, Plus, Search, Settings, ShieldCheck, User, Users } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
@@ -19,6 +19,10 @@ const NAV: { href: string; label: string; icon: any; module: Module }[] = [
   { href: '/prazos', label: 'Prazos', icon: Hourglass, module: 'prazos' },
   { href: '/tarefas', label: 'Tarefas', icon: ClipboardList, module: 'tarefas' },
   { href: '/agenda', label: 'Agenda', icon: CalendarDays, module: 'agenda' },
+  { href: '/documentos', label: 'Documentos', icon: FileText, module: 'documentos' },
+  { href: '/contratos', label: 'Contratos', icon: FileSignature, module: 'contratos' },
+  { href: '/financeiro', label: 'Financeiro', icon: Wallet, module: 'financeiro' },
+  { href: '/horas', label: 'Horas (timesheet)', icon: Hourglass, module: 'timesheet' },
 ];
 const ADMIN: { href: string; label: string; icon: any; module: Module }[] = [
   { href: '/configuracoes/escritorio', label: 'Escritório', icon: Building2, module: 'configuracoes' },
@@ -70,7 +74,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </>
           )}
         </nav>
-        <p className="px-5 py-4 text-[11px] text-slate-500">Fase 3 · prazos, publicações e agenda</p>
+        <p className="px-5 py-4 text-[11px] text-slate-500">Fase 4 · documentos, contratos e financeiro</p>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar onSearch={() => setSearchOpen(true)} />

@@ -195,6 +195,122 @@ try {
     await page.getByRole('combobox', { name: 'Termo de busca' }).fill('Maria');
     await page.getByRole('dialog').getByText(/Maria Cliente Fumaça/).first().waitFor();
   });
+  // ---------------- fase 4 ----------------
+  const call = (path, body, method = 'POST') => page.evaluate(async ([p, b, m]) => {
+    const r = await fetch(`/api${p}`, { method: m, headers: { 'Content-Type': 'application/json', 'x-themis-csrf': '1' }, body: b ? JSON.stringify(b) : undefined });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  }, [path, body, method]);
+  const toast = (re) => page.getByRole('status').getByText(re).first().waitFor();
+  await step('Documentos: enviar arquivo, ver versão com hash e pré-visualização', async () => {
+    await page.goto(`${BASE}/documentos`);
+    await page.getByRole('button', { name: 'Enviar arquivo' }).click();
+    await page.setInputFiles('#doc-file', { name: 'laudo.txt', mimeType: 'text/plain', buffer: Buffer.from('Laudo pericial de teste de fumaça.') });
+    await page.getByRole('dialog').getByLabel(/^Título/).fill('Laudo pericial');
+    await page.getByRole('dialog').getByRole('button', { name: 'Enviar' }).click();
+    await toast(/Arquivo enviado/);
+    await page.getByRole('link', { name: 'Laudo pericial' }).click();
+    await page.getByText('Laudo pericial de teste de fumaça.').waitFor();
+    await page.getByRole('heading', { name: 'Versões' }).waitFor();
+  });
+  await step('Modelo e minuta: variável faltante bloqueia; minuta exige revisão humana', async () => {
+    const t = await call('/document-templates', { name: 'Declaração simples', kind: 'declaracao', body: '<p>Declaro que {cliente.nome} é cliente, na {campo.vara}.</p>' });
+    if (t.status !== 201) throw new Error(`modelo: ${t.status}`);
+    await page.goto(`${BASE}/documentos/nova-minuta`);
+    await label('Modelo').selectOption({ label: 'Declaração simples (v1)' });
+    await label('Título da minuta').fill('Declaração Maria');
+    await page.getByLabel('Cliente').fill('Maria');
+    await page.getByRole('button', { name: /Maria Cliente Fumaça/ }).first().click();
+    await page.getByRole('button', { name: 'Conferir dados e pré-visualizar' }).click();
+    await page.getByText('Faltam dados para gerar a minuta:').waitFor();
+    await page.getByLabel('{campo.vara}').fill('1ª Vara Cível');
+    await page.getByRole('button', { name: 'Conferir dados e pré-visualizar' }).click();
+    await page.getByText(/Declaro que Maria Cliente Fumaça é cliente, na 1ª Vara Cível/).waitFor();
+    await page.getByRole('button', { name: 'Gerar minuta' }).click();
+    await page.getByText(/precisa de revisão jurídica humana/).waitFor();
+    await page.getByRole('button', { name: 'Enviar para revisão' }).click();
+    await page.getByText('Aguardando revisão por outra pessoa.').waitFor();
+  });
+  await step('Contrato: rascunho → revisão → aprovado; envio sem ZapSign conectada falha de verdade', async () => {
+    await page.goto(`${BASE}/contratos/novo`);
+    await label('Título').fill('Honorários — ação de cobrança');
+    await page.getByLabel('Cliente').first().fill('Maria');
+    await page.getByRole('button', { name: /Maria Cliente Fumaça/ }).first().click();
+    await label('Advogado responsável').selectOption({ index: 1 });
+    await page.getByLabel(/Objeto \/ escopo/).fill('Ação de cobrança contra devedor');
+    await label('Valor total (R$)').fill('3.000,00');
+    await label('Parcelas').fill('3');
+    await label('E-mail').fill('maria@example.test');
+    await page.getByRole('tab', { name: 'Texto próprio' }).click();
+    await page.getByRole('textbox', { name: 'Texto do contrato' }).fill('Contrato de honorários entre as partes.');
+    await page.getByRole('button', { name: 'Criar rascunho' }).click();
+    await page.getByText(/Contrato nº 1 — Honorários/).waitFor();
+    await page.getByRole('button', { name: 'Enviar para revisão' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click();
+    await page.getByRole('button', { name: 'Aprovar' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click();
+    await page.getByRole('button', { name: 'Enviar para assinatura' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Enviar' }).click();
+    await toast(/Conecte a conta ZapSign/);
+    await page.getByText('Nenhum envio ainda.').waitFor();
+  });
+  await step('Financeiro: lançamento parcelado em decimal, baixa parcial e cobrança sem Asaas falha de verdade', async () => {
+    await page.goto(`${BASE}/financeiro?tab=lancamentos`);
+    await page.getByRole('button', { name: 'Novo lançamento' }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByLabel(/^Descrição/).fill('Honorários iniciais');
+    await dlg.getByLabel(/^Categoria/).selectOption({ label: 'Honorários contratuais' });
+    await dlg.getByLabel('Cliente / fornecedor').fill('Maria');
+    await page.getByRole('button', { name: /Maria Cliente Fumaça/ }).first().click();
+    await dlg.getByLabel(/^Valor total/).fill('1.000,00');
+    await dlg.getByLabel('Parcelas').fill('3');
+    await dlg.getByRole('button', { name: 'Salvar' }).click();
+    await toast(/Lançamento criado/);
+    await page.getByText('R$ 333,34').first().waitFor();
+    await page.getByRole('link', { name: 'Honorários iniciais (1/3)' }).click();
+    await page.getByRole('button', { name: 'Registrar pagamento' }).click();
+    await page.getByRole('dialog').getByLabel('Valor (R$)').fill('100,00');
+    await page.getByRole('dialog').getByRole('button', { name: 'Registrar' }).click();
+    await page.getByText('Pago em parte').first().waitFor();
+    await page.getByRole('button', { name: /Emitir cobrança/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Emitir' }).click();
+    await toast(/Conecte a conta Asaas/);
+  });
+  await step('Horas: lançamento manual e bloqueio de sobreposição', async () => {
+    await page.goto(`${BASE}/horas`);
+    const iso = (h) => new Date(Date.now() - h * 3600_000).toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' }).slice(0, 16).replace(' ', 'T');
+    for (const [desc, a, b, ok] of [['Análise do processo', 4, 3, true], ['Reunião sobreposta', 3.5, 2.5, false]]) {
+      await page.getByRole('button', { name: 'Lançar horas' }).click();
+      const dlg = page.getByRole('dialog');
+      await dlg.getByLabel(/^Atividade/).fill(desc);
+      await dlg.getByLabel('Início').fill(iso(a));
+      await dlg.getByLabel('Fim').fill(iso(b));
+      await dlg.getByRole('button', { name: 'Salvar' }).click();
+      if (ok) await toast(/Horas lançadas/);
+      else { await page.getByText('Conflito de horário').waitFor(); await page.getByRole('dialog').getByRole('button', { name: 'Fechar' }).click(); }
+    }
+    await page.getByRole('cell', { name: 'Análise do processo', exact: true }).waitFor();
+  });
+  await step('Integrações: ZapSign e Asaas não conectados; Drive planejado', async () => {
+    await page.goto(`${BASE}/configuracoes/integracoes`);
+    await page.getByText('Não conectado').first().waitFor();
+    await page.getByText('Google Drive').waitFor();
+  });
+  await step('Ficha do cliente mostra contratos e financeiro reais', async () => {
+    await page.goto(`${BASE}/contatos`);
+    await page.getByRole('link', { name: /Maria Cliente Fumaça/ }).first().click();
+    await page.getByRole('heading', { name: /Maria Cliente Fumaça/ }).waitFor();
+    await page.getByRole('tab', { name: 'Contratos' }).click();
+    await page.getByRole('link', { name: /Honorários — ação de cobrança/ }).first().waitFor();
+    await page.getByRole('tab', { name: 'Financeiro' }).click();
+    await page.getByRole('link', { name: /Honorários iniciais/ }).first().waitFor();
+    await page.getByRole('tab', { name: 'Documentos' }).click();
+    await page.getByRole('button', { name: 'Enviar arquivo' }).waitFor();
+  });
+  await step('Painel com cartões da fase 4', async () => {
+    await page.goto(`${BASE}/painel`);
+    await page.getByText('A receber vencido').waitFor();
+    await page.getByText('Contratos aguardando').waitFor();
+  });
 } finally {
   for (const [s, n] of steps) console.log(`${s === 'ok' ? '✓' : '✗'} ${n}`);
   if (errors.length) console.log('Erros no console:\n' + errors.join('\n'));

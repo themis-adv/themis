@@ -16,6 +16,9 @@ export const MODULES = {
   prazos: 'Prazos',
   tarefas: 'Tarefas e workflows',
   agenda: 'Agenda e audiências',
+  documentos: 'Documentos e modelos',
+  contratos: 'Contratos e assinaturas',
+  timesheet: 'Timesheet (horas)',
 } as const;
 
 export const ACTIONS = {
@@ -57,17 +60,20 @@ export const DEFAULT_ROLES: { key: string; name: string; permissions: Permission
       prazos: [...work, 'approve'],
       tarefas: [...work, 'approve'],
       agenda: work,
+      documentos: [...work, 'approve', 'export'],
+      contratos: [...work, 'approve'],
+      timesheet: work,
     },
   },
   {
     key: 'auxiliar',
     name: 'Auxiliar',
-    permissions: { dashboard: ['view'], contatos: work, crm: ['view'], casos: work, processos: work, equipe: ['view'], publicacoes: work, prazos: work, tarefas: work, agenda: work },
+    permissions: { dashboard: ['view'], contatos: work, crm: ['view'], casos: work, processos: work, equipe: ['view'], publicacoes: work, prazos: work, tarefas: work, agenda: work, documentos: work, contratos: work, timesheet: work },
   },
   {
     key: 'financeiro',
     name: 'Financeiro',
-    permissions: { dashboard: ['view'], contatos: ['view'], financeiro: ALL, casos: ['view'], processos: ['view'], tarefas: work, agenda: ['view'] },
+    permissions: { dashboard: ['view'], contatos: ['view'], financeiro: ALL, casos: ['view'], processos: ['view'], tarefas: work, agenda: ['view'], documentos: ['view'], contratos: ['view'], timesheet: ['view', 'approve', 'export'] },
   },
 ];
 
