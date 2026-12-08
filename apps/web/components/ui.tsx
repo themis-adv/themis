@@ -238,15 +238,18 @@ export function Table({ head, children, caption }: { head: ReactNode[]; children
 
 export function Modal({ open, onClose, title, children, footer, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const programmatic = useRef(false);
   const titleId = useId();
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
     if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
+    if (!open && d.open) { programmatic.current = true; d.close(); }
   }, [open]);
+  // Fechamento feito pelo próprio componente (open=false) não deve disparar onClose de novo.
+  const handleClose = () => { if (programmatic.current) { programmatic.current = false; return; } onClose(); };
   return (
-    <dialog ref={ref} onClose={onClose} aria-labelledby={titleId} className={clsx('m-auto w-[calc(100%-2rem)] rounded-xl p-0 shadow-2xl backdrop:bg-slate-900/50 dark:bg-slate-900 dark:text-slate-100', wide ? 'max-w-3xl' : 'max-w-lg')}>
+    <dialog ref={ref} onClose={handleClose} aria-labelledby={titleId} className={clsx('m-auto w-[calc(100%-2rem)] rounded-xl p-0 shadow-2xl backdrop:bg-slate-900/50 dark:bg-slate-900 dark:text-slate-100', wide ? 'max-w-3xl' : 'max-w-lg')}>
       {open && (
         <div>
           <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3 dark:border-slate-700">

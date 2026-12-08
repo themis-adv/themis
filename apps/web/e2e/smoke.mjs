@@ -132,6 +132,62 @@ try {
     await page.getByRole('button', { name: 'Verificar integridade' }).click();
     await page.getByText(/Cadeia íntegra/).waitFor();
   });
+  await step('Publicação manual com vínculo sugerido e confirmado', async () => {
+    await page.goto(`${BASE}/publicacoes?nova=1`);
+    await label('Número do processo').fill('0000001-98.2008.8.26.0100');
+    await label('Tribunal (sigla)').fill('TJSP');
+    await label('Tipo de comunicação').fill('Intimação');
+    await label('Texto integral').fill('Fica a parte ré intimada para apresentar contestação no prazo de 15 (quinze) dias, nos termos do art. 335 do CPC.');
+    await page.getByRole('button', { name: 'Registrar', exact: true }).click();
+    await page.waitForURL(/\/publicacoes\/[0-9a-f-]{36}$/);
+    await page.getByText(/Fica a parte ré intimada/).waitFor();
+    await page.getByRole('button', { name: 'Confirmar vínculo' }).click();
+    await page.getByText('Vínculo confirmado', { exact: true }).first().waitFor();
+  });
+  await step('IA sem chave aparece como não configurada (nada simulado)', async () => {
+    await page.getByText(/IA não configurada neste servidor/).waitFor();
+  });
+  await step('Criar prazo a partir da publicação, com memória de cálculo', async () => {
+    await page.getByRole('link', { name: 'Criar prazo' }).click();
+    await page.waitForURL(/\/prazos\/novo/);
+    await label('Natureza do prazo').fill('Contestação');
+    await page.getByText(/Passo a passo/).waitFor();
+    await page.getByRole('button', { name: 'Criar prazo' }).click();
+    await page.waitForURL(/\/prazos\/[0-9a-f-]{36}$/);
+    await page.getByText('pendente de validação').waitFor();
+  });
+  await step('Validar data fatal', async () => {
+    await page.getByRole('button', { name: 'Validar data fatal' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Validar' }).click();
+    await page.getByText(/^por .* em /).first().waitFor();
+  });
+  await step('Criar tarefa com item crítico e ver no kanban', async () => {
+    await page.goto(`${BASE}/tarefas?view=kanban&nova=1`);
+    await label('Título').fill('Minutar contestação — fumaça');
+    await page.getByLabel(/^Checklist/).fill('! Conferir data fatal');
+    await page.getByRole('button', { name: 'Criar tarefa' }).click();
+    await page.waitForURL(/\/tarefas\/[0-9a-f-]{36}$/);
+    await page.getByRole('button', { name: 'Concluir' }).click();
+    await page.getByText(/crítico/i).first().waitFor();
+    await page.goto(`${BASE}/tarefas?view=kanban`);
+    await page.getByRole('link', { name: 'Minutar contestação — fumaça' }).waitFor();
+  });
+  await step('Agendar audiência e gerar link iCalendar', async () => {
+    await page.goto(`${BASE}/agenda?novo=1`);
+    await label('Título').fill('Audiência de conciliação — fumaça');
+    await label('Início (Brasília)').fill('2030-03-12T14:00');
+    await page.getByRole('dialog').getByRole('button', { name: 'Salvar' }).click();
+    await page.getByRole('dialog').getByText(/Audiência: Audiência de conciliação/).waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: /Gerar link/ }).click();
+    await page.getByLabel('Link do calendário').waitFor();
+  });
+  await step('Calendário forense e OABs', async () => {
+    await page.goto(`${BASE}/configuracoes/calendario`);
+    await page.getByText(/Feriados nacionais/).waitFor();
+    await page.goto(`${BASE}/configuracoes/oabs`);
+    await page.getByText(/servidor do THEMIS precisa estar hospedado no Brasil/).waitFor();
+  });
   await step('Painel e busca global', async () => {
     await page.goto(`${BASE}/painel`);
     await page.getByRole('heading', { level: 1 }).first().waitFor();
