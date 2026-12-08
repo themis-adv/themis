@@ -8,7 +8,7 @@ import { WorkflowsService } from './workflows.service';
 const dt = z.string().datetime({ offset: true });
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use AAAA-MM-DD');
 const item = z.object({ text: z.string().trim().min(1).max(300), critical: z.boolean().optional(), assigneeId: uuid.nullable().optional() });
-const task = z.object({
+export const task = z.object({
   title: z.string().trim().min(2).max(200), description: z.string().max(10_000).nullable().optional(),
   caseId: uuid.nullable().optional(), processId: uuid.nullable().optional(), publicationId: uuid.nullable().optional(), deadlineId: uuid.nullable().optional(), eventId: uuid.nullable().optional(),
   assigneeId: uuid, participantIds: z.array(uuid).max(30).optional(), priority: z.enum(PRIORITIES).optional(), startAt: dt.nullable().optional(), dueAt: dt.nullable().optional(),

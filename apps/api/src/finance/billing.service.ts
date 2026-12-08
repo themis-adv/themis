@@ -11,6 +11,7 @@ import { AsaasBilling, AsaasPayment, chargeStatus } from '../providers/asaas';
 import { ProvidersService } from '../providers/providers.service';
 import { categoryId, fromCents, monthStart, toCents } from './defaults';
 import { FinanceService } from './finance.service';
+import { emit } from '../common/events';
 
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 const BILLING: Record<string, AsaasBilling> = { boleto: 'BOLETO', pix: 'PIX', cartao: 'CREDIT_CARD', indefinido: 'UNDEFINED' };
@@ -274,6 +275,8 @@ export class BillingService {
         created += r.count;
       }
       const status = await this.fin.recompute(tx, e.id);
+      if (created && st === 'recebida') await emit(tx, orgId, 'pagamento.recebido', { type: 'fin_entry', id: e.id }, { chargeId, contactId: e.contactId, amount: p.value.toFixed(2) });
+      if (created && st === 'estornada') await emit(tx, orgId, 'pagamento.estornado', { type: 'fin_entry', id: e.id }, { chargeId, contactId: e.contactId });
       if (created) await this.audit.log(tx, { orgId, actorId: null, action: 'fin.charge.provider_update', entityType: 'fin_entry', entityId: e.id, changes: { chargeId, paymentId: p.id, providerStatus: p.status, event }, ip: null });
       return { status: st, entryStatus: status, movements: created };
     });

@@ -19,6 +19,10 @@ export const MODULES = {
   documentos: 'Documentos e modelos',
   contratos: 'Contratos e assinaturas',
   timesheet: 'Timesheet (horas)',
+  portal: 'Portal do cliente e mensagens',
+  ia: 'IA jurídica',
+  relatorios: 'Relatórios e exportações',
+  lgpd: 'LGPD e titulares',
 } as const;
 
 export const ACTIONS = {
@@ -63,17 +67,20 @@ export const DEFAULT_ROLES: { key: string; name: string; permissions: Permission
       documentos: [...work, 'approve', 'export'],
       contratos: [...work, 'approve'],
       timesheet: work,
+      portal: [...work, 'approve'],
+      ia: ['view', 'create'],
+      relatorios: ['view', 'export'],
     },
   },
   {
     key: 'auxiliar',
     name: 'Auxiliar',
-    permissions: { dashboard: ['view'], contatos: work, crm: ['view'], casos: work, processos: work, equipe: ['view'], publicacoes: work, prazos: work, tarefas: work, agenda: work, documentos: work, contratos: work, timesheet: work },
+    permissions: { dashboard: ['view'], contatos: work, crm: ['view'], casos: work, processos: work, equipe: ['view'], publicacoes: work, prazos: work, tarefas: work, agenda: work, documentos: work, contratos: work, timesheet: work, portal: work, ia: ['view', 'create'], relatorios: ['view'] },
   },
   {
     key: 'financeiro',
     name: 'Financeiro',
-    permissions: { dashboard: ['view'], contatos: ['view'], financeiro: ALL, casos: ['view'], processos: ['view'], tarefas: work, agenda: ['view'], documentos: ['view'], contratos: ['view'], timesheet: ['view', 'approve', 'export'] },
+    permissions: { dashboard: ['view'], contatos: ['view'], financeiro: ALL, casos: ['view'], processos: ['view'], tarefas: work, agenda: ['view'], documentos: ['view'], contratos: ['view'], timesheet: ['view', 'approve', 'export'], portal: ['view'], relatorios: ['view', 'export'] },
   },
 ];
 

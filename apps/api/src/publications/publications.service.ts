@@ -11,12 +11,13 @@ import { addDays, calculateDeadline, iso } from '../deadlines/engine';
 import { approvedCalendar } from '../deadlines/deadlines.service';
 import { contentHash, DjenClient, DjenError, NormalizedPublication } from '../integrations/djen';
 import { NotificationsService } from '../notifications/notifications.service';
+import { assertLimit, effectiveLimits } from '../common/plans';
+import { emit } from '../common/events';
 
 export const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SE', 'SP', 'TO'];
 export const PUB_SOURCES = ['djen', 'domicilio', 'manual', 'outro'] as const;
 export const PUB_STATUS = ['recebida', 'em_analise', 'em_tratamento', 'tratada'] as const;
 export const RELATIONS = ['nova', 'duplicada', 'retificacao', 'republicacao'] as const;
-const DEFAULT_OAB_LIMIT = 10;
 const MAX_PAGES = 20;
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
 
@@ -45,8 +46,8 @@ export class PublicationsService {
   // ---------- OABs monitoradas (09.01) ----------
   listOabs(a: OrgContext) {
     return this.db.tenant(a, async (tx) => {
-      const [rows, org] = await Promise.all([tx.monitoredOab.findMany({ orderBy: [{ uf: 'asc' }, { number: 'asc' }] }), tx.organization.findUnique({ where: { id: a.orgId }, select: { limits: true } })]);
-      return { rows, limit: ((org?.limits as Record<string, number>)?.oabs ?? DEFAULT_OAB_LIMIT), coverage: COVERAGE, captureEnabled: this.djen.enabled };
+      const [rows, org] = await Promise.all([tx.monitoredOab.findMany({ orderBy: [{ uf: 'asc' }, { number: 'asc' }] }), tx.organization.findUniqueOrThrow({ where: { id: a.orgId }, select: { plan: true, limits: true } })]);
+      return { rows, limit: effectiveLimits(org).oabs, coverage: COVERAGE, captureEnabled: this.djen.enabled };
     });
   }
 
@@ -57,9 +58,7 @@ export class PublicationsService {
     if (!UFS.includes(uf)) throw new BadRequestException('UF inválida');
     return this.db.tenant(a, async (tx) => {
       await assertMembers(tx, [b.lawyerUserId]);
-      const org = await tx.organization.findUnique({ where: { id: a.orgId }, select: { limits: true } });
-      const limit = (org?.limits as Record<string, number>)?.oabs ?? DEFAULT_OAB_LIMIT;
-      if ((await tx.monitoredOab.count({ where: { active: true } })) >= limit) throw new ForbiddenException(`Limite do plano atingido (OABs monitoradas: ${limit})`);
+      await assertLimit(tx, a.orgId, 'oabs');
       if (await tx.monitoredOab.findFirst({ where: { number, uf } })) throw new ConflictException('OAB já cadastrada');
       const row = await tx.monitoredOab.create({
         data: { organizationId: a.orgId, number, uf, lawyerName: b.lawyerName, lawyerUserId: b.lawyerUserId, status: this.djen.enabled ? 'pendente' : 'nao_configurado', statusReason: this.djen.enabled ? 'Aguardando primeira captura' : 'Captura DJEN desativada (DJEN_ENABLED=0)' },
@@ -149,6 +148,7 @@ export class PublicationsService {
         risk: /\b(cita(c|ç)[aã]o|senten(c|ç)a|tutela|liminar|penhora|audi[eê]ncia)\b/i.test(p.text) ? 'alto' : 'normal',
       },
     });
+    await emit(tx, orgId, 'publicacao.recebida', { type: 'publication', id: row.id }, { source, court: p.court ?? null, risk: row.risk, linkStatus });
     if (linkStatus === 'ambigua' && o.assigneeId) {
       await tx.task.create({
         data: { organizationId: orgId, title: 'Conciliar publicação com processo (número ambíguo)', description: `Mais de um processo corresponde ao número ${p.processNumberRaw}. Confirme o vínculo correto na publicação.`, publicationId: row.id, assigneeId: o.assigneeId, createdById: o.createdById ?? o.assigneeId, priority: 'normal' },

@@ -11,6 +11,7 @@ import { approvedCalendar } from '../deadlines/deadlines.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { touchPublication } from '../publications/touch';
 import { occurrences } from './recurrence';
+import { emit } from '../common/events';
 
 export const TASK_STATUS = ['a_fazer', 'em_andamento', 'em_revisao', 'concluida', 'cancelada'] as const;
 export type TaskStatus = (typeof TASK_STATUS)[number];
@@ -85,6 +86,7 @@ export class TasksService {
           checklist: b.checklist?.length ? { create: b.checklist.map((c, i) => ({ organizationId: a.orgId, text: c.text, critical: !!c.critical, assigneeId: c.assigneeId, position: i })) } : undefined,
         },
       });
+      await emit(tx, a.orgId, 'tarefa.criada', { type: 'task', id: t.id }, { assigneeId: t.assigneeId, processId: t.processId, caseId: t.caseId });
       await touchPublication(tx, b.publicationId);
       await this.audit.log(tx, { orgId: a.orgId, actorId: a.userId, action: 'task.create', entityType: 'task', entityId: t.id, changes: { title: t.title, assigneeId: t.assigneeId, dueAt: t.dueAt }, ip: a.ip });
       await this.notif.notify(tx, { orgId: a.orgId, userIds: [t.assigneeId, ...t.participantIds].filter((u) => u !== a.userId), kind: 'tarefa', title: `Nova tarefa: ${t.title}`, body: t.dueAt ? `Vence em ${t.dueAt.toISOString().slice(0, 10).split('-').reverse().join('/')}` : undefined, link: `/tarefas/${t.id}`, sourceType: 'task', sourceId: t.id, dedupKey: `task:${t.id}:create` });

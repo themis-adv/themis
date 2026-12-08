@@ -6,7 +6,7 @@ import { Auth, OrgContext, Perm } from '../common/auth-context';
 import { pageSchema, parse, uuid } from '../common/validation';
 import { ContactsService } from './contacts.service';
 
-const contactSchema = z.object({
+export const contactSchema = z.object({
   kind: z.enum(['PF', 'PJ']),
   name: z.string().trim().min(2, 'Nome obrigatório').max(200),
   document: z.string().max(20).nullable().optional(),

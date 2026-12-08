@@ -9,6 +9,7 @@ import { rulesOf, todayIso, urgencyLevel } from '../common/urgency';
 import { touchPublication } from '../publications/touch';
 import { NotificationsService } from '../notifications/notifications.service';
 import { businessDaysUntil, calculateDeadline, CalendarDay, DeadlineInput, DeadlineResult, EventType, internalDate, iso, Procedure } from './engine';
+import { emit } from '../common/events';
 
 export const DEADLINE_STATUS = ['aberto', 'em_minuta', 'em_revisao', 'aprovado', 'protocolado', 'cumprido', 'cancelado'] as const;
 const CLOSED = ['cumprido', 'cancelado'];
@@ -199,6 +200,7 @@ export class DeadlinesService {
           requireReview: b.requireReview ?? true, responsibleId: b.responsibleId, reviewerId: b.reviewerId, createdById: a.userId,
         },
       });
+      await emit(tx, a.orgId, 'prazo.criado', { type: 'deadline', id: x.id }, { processId: x.processId, responsibleId: x.responsibleId });
       await touchPublication(tx, b.publicationId);
       await this.audit.log(tx, { orgId: a.orgId, actorId: a.userId, action: 'deadline.create', entityType: 'deadline', entityId: x.id, changes: { title: x.title, calculatedDate: r.finalDate, calcStatus: r.status, engine: r.engineVersion }, ip: a.ip });
       await this.notif.notify(tx, { orgId: a.orgId, userIds: [b.responsibleId, b.reviewerId].filter((u): u is string => !!u && u !== a.userId), kind: 'prazo', title: `Novo prazo: ${x.title}`, body: `Vencimento calculado ${r.finalDate.split('-').reverse().join('/')} (${r.status}) — aguarda validação`, link: `/prazos/${x.id}`, sourceType: 'deadline', sourceId: x.id, dedupKey: `deadline:${x.id}:create` });
@@ -218,6 +220,7 @@ export class DeadlinesService {
       if (calc && b.date > calc && !b.note?.trim()) throw new BadRequestException('Data posterior à calculada exige justificativa');
       await this.snapshot(tx, a, x, 'validação da data fatal');
       const y = await tx.deadline.update({ where: { id }, data: { validatedDate: d(b.date), validatedById: a.userId, validatedAt: new Date(), validationNote: b.note ?? null, version: { increment: 1 } } });
+      await emit(tx, a.orgId, 'prazo.validado', { type: 'deadline', id }, { date: b.date, responsibleId: y.responsibleId });
       await this.audit.log(tx, { orgId: a.orgId, actorId: a.userId, action: 'deadline.validate', entityType: 'deadline', entityId: id, changes: { date: b.date, calculated: calc, note: b.note ?? null }, ip: a.ip });
       return y;
     });

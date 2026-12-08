@@ -30,7 +30,7 @@ function formMeta(b: Record<string, string>) {
   });
 }
 
-function sendFile(res: Response, f: { filename: string; mime: string; data: Buffer }, inline = false) {
+export function sendFile(res: Response, f: { filename: string; mime: string; data: Buffer }, inline = false) {
   const viewable = inline && (f.mime === 'application/pdf' || f.mime.startsWith('image/'));
   res.setHeader('Content-Type', f.mime);
   res.setHeader('Content-Disposition', `${viewable ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.filename)}`);

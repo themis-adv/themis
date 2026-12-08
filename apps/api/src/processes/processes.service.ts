@@ -9,6 +9,7 @@ import { visibleCases, visibleProcesses } from '../common/visibility';
 import { DatajudClient, DatajudError, NormalizedProcess } from '../integrations/datajud';
 import { NotificationsService } from '../notifications/notifications.service';
 import { OrgService } from '../org/org.service';
+import { emit } from '../common/events';
 
 export const PARTY_ROLES = ['cliente', 'parte_contraria', 'testemunha', 'perito', 'representante', 'correspondente', 'advogado', 'terceiro'] as const;
 export const LINK_KINDS = ['recurso', 'incidente', 'apenso', 'dependente', 'conexo'] as const;
@@ -361,6 +362,7 @@ export class ProcessesService {
       data: np.movements.map((m) => ({ organizationId: orgId, processId, occurredAt: m.occurredAt, code: m.code, description: m.description, source: 'datajud', sourceId: m.sourceId, dedupHash: m.dedupHash, raw: m.raw as object })),
       skipDuplicates: true, // dedup por (processo, hash)
     });
+    if (r.count) await emit(tx, orgId, 'processo.andamento', { type: 'process', id: processId }, { novos: r.count });
     return r.count;
   }
 
@@ -408,6 +410,7 @@ export class ProcessesService {
       await this.db.tenant(ctx, async (tx) => {
         await tx.legalProcess.update({ where: { id: processId }, data: { monitoring, monitoringReason: message, lastSyncAt: new Date() } });
         await tx.connectorRun.update({ where: { id: run.id }, data: { status: 'erro', error: message.slice(0, 1000), finishedAt: new Date() } });
+        if (p.monitoring !== monitoring) await emit(tx, orgId, 'integracao.falha', { type: 'process', id: processId }, { conector: 'datajud', tipo: kind });
         await this.notif.notify(tx, {
           orgId, userIds: [p.responsibleId], kind: 'integration_failure', title: 'Falha no monitoramento do processo',
           body: `${message} Última captura válida: ${p.lastSyncOkAt ? p.lastSyncOkAt.toISOString() : 'nunca'}. Confira diretamente no tribunal.`,

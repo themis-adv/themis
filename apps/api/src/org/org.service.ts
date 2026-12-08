@@ -7,6 +7,7 @@ import { MailService } from '../common/mail.service';
 import { PermissionMap, sanitizePermissions } from '../common/permissions';
 import { AuthService } from '../auth/auth.service';
 import { normalizeEmail } from '../common/validation';
+import { assertLimit } from '../common/plans';
 
 const INVITE_TTL_MS = 1000 * 60 * 60 * 24 * 7;
 export const ONBOARDING_STEPS = ['sociedade', 'oabs', 'equipe', 'areas', 'calendario', 'importacao', 'preferencias'] as const;
@@ -333,12 +334,7 @@ export class OrgService {
   // ---------- Limites do plano (20.06) ----------
 
   async checkLimit(tx: any, a: OrgContext, kind: 'users' | 'processes') {
-    const org = await tx.organization.findUniqueOrThrow({ where: { id: a.orgId } });
-    const limit = (org.limits as any)?.[kind];
-    if (limit == null) return;
-    const used = kind === 'users'
-      ? (await tx.membership.count({ where: { organizationId: a.orgId, status: 'ACTIVE' } })) + (await tx.invite.count({ where: { acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } } }))
-      : await tx.legalProcess.count({ where: { status: 'ativo' } });
-    if (used >= limit) throw new ForbiddenException(`Limite do plano atingido (${kind}: ${limit})`);
+    await assertLimit(tx, a.orgId, kind);
   }
+
 }

@@ -90,6 +90,8 @@ model Organization {
   onboarding       Json      @default("{}") // progresso do assistente
   onboardingDoneAt DateTime?
   urgencyRules     Json      @default("{}")
+  aiSettings       Json      @default("{}") // funções de IA ligadas, limite mensal de tokens (17.08)
+  closureChecklist Json      @default("[]") // itens manuais do checklist de encerramento (19.01)
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -262,6 +264,8 @@ model Contact {
   notes            String?
   isClient         Boolean    @default(false)
   billingOptOut    Boolean    @default(false) // não receber lembretes de cobrança (15.09)
+  messagingOptOut  Boolean    @default(false) // não receber mensagens por e-mail (16.05)
+  anonymizedAt     DateTime? // anonimizado por solicitação do titular (19.06)
   birthdayReminder Boolean    @default(false)
   consentNotes     String?
   mergedIntoId     String?    @db.Uuid
@@ -1405,4 +1409,353 @@ model StatementLine {
 
   @@unique([accountId, dedupHash])
   @@index([organizationId, accountId, status])
+}
+
+// =====================================================================
+// Fase 5 — portal do cliente, IA, relatórios, encerramento/LGPD e SaaS
+// =====================================================================
+
+// ---------- 16 Portal do cliente ----------
+
+// Conta do cliente no portal: independente da conta interna (User). Uma por contato.
+model PortalAccount {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  contactId      String    @db.Uuid
+  email          String
+  passwordHash   String?
+  status         String    @default("convidado") // convidado, ativo, suspenso
+  failedLogins   Int       @default(0)
+  lockedUntil    DateTime?
+  lastLoginAt    DateTime?
+  createdById    String    @db.Uuid
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([organizationId, contactId])
+  @@index([email])
+}
+
+// Convite e redefinição de senha do portal (uso único; só o hash).
+model PortalToken {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  accountId      String    @db.Uuid
+  kind           String // convite, redefinir
+  tokenHash      String    @unique
+  expiresAt      DateTime
+  usedAt         DateTime?
+  createdAt      DateTime  @default(now())
+}
+
+model PortalSession {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  accountId      String    @db.Uuid
+  tokenHash      String    @unique
+  expiresAt      DateTime
+  lastSeenAt     DateTime  @default(now())
+  revokedAt      DateTime?
+  ip             String?
+  createdAt      DateTime  @default(now())
+
+  @@index([accountId])
+}
+
+// O que a conta do portal enxerga: casos e processos autorizados um a um.
+model PortalGrant {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  accountId      String   @db.Uuid
+  entityType     String // case, process
+  entityId       String   @db.Uuid
+  createdById    String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  @@unique([accountId, entityType, entityId])
+}
+
+// Andamento publicado para o cliente (16.03): texto revisado, nunca o texto técnico automático.
+model PortalUpdate {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  caseId         String?   @db.Uuid
+  processId      String?   @db.Uuid
+  sourceType     String // movement, publication, manual
+  sourceId       String?   @db.Uuid
+  title          String
+  body           String
+  status         String    @default("rascunho") // rascunho, publicado, retirado
+  aiAnalysisId   String?   @db.Uuid
+  createdById    String    @db.Uuid
+  approvedById   String?   @db.Uuid
+  publishedAt    DateTime?
+  withdrawnAt    DateTime?
+  withdrawReason String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId, processId])
+  @@index([organizationId, caseId])
+}
+
+// Pedido de documento ao cliente (16.04).
+model DocRequest {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  contactId      String    @db.Uuid
+  caseId         String?   @db.Uuid
+  processId      String?   @db.Uuid
+  title          String
+  description    String?
+  dueDate        DateTime? @db.Date
+  status         String    @default("aberto") // aberto, enviado, aceito, recusado, cancelado
+  documentId     String?   @db.Uuid
+  reviewNote     String?
+  reviewedById   String?   @db.Uuid
+  reviewedAt     DateTime?
+  createdById    String    @db.Uuid
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId, contactId])
+}
+
+// Mensagens com o cliente (16.05). Enviada ≠ entregue ≠ lida.
+model Message {
+  id              String    @id @default(uuid()) @db.Uuid
+  organizationId  String    @db.Uuid
+  contactId       String    @db.Uuid
+  caseId          String?   @db.Uuid
+  processId       String?   @db.Uuid
+  direction       String // saida, entrada
+  channel         String // portal, email
+  subject         String?
+  body            String
+  templateId      String?   @db.Uuid
+  status          String    @default("pendente") // pendente, enviada, falhou, recebida
+  error           String?
+  sentAt          DateTime?
+  readAt          DateTime? // lida pelo destinatário (só o portal sabe)
+  authorId        String?   @db.Uuid
+  portalAccountId String?   @db.Uuid
+  createdAt       DateTime  @default(now())
+
+  @@index([organizationId, contactId, createdAt])
+}
+
+model MessageTemplate {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String
+  channel        String // portal, email
+  subject        String?
+  body           String
+  active         Boolean  @default(true)
+  createdById    String   @db.Uuid
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, name])
+}
+
+// Link de visão restrita de um caso/processo sem conta (16.02).
+model CaseShareLink {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  caseId         String?   @db.Uuid
+  processId      String?   @db.Uuid
+  tokenHash      String    @unique
+  sections       Json // { status, updates, events, documentIds: [] }
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  views          Int       @default(0)
+  lastViewAt     DateTime?
+  createdById    String    @db.Uuid
+  createdAt      DateTime  @default(now())
+
+  @@index([organizationId])
+}
+
+// ---------- 18 Relatórios e exportações ----------
+
+// Arquivo gerado (relatório ou exportação de saída). Download por link temporário com login.
+model ExportFile {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  kind           String // relatorio, portabilidade, titular
+  report         String? // processos, tarefas, financeiro, exito
+  params         Json     @default("{}")
+  format         String // csv, xlsx, pdf, zip
+  status         String   @default("gerando") // gerando, pronto, erro, expirado
+  error          String?
+  storageKey     String?
+  size           Int?
+  sha256         String?
+  expiresAt      DateTime
+  createdById    String   @db.Uuid
+  createdAt      DateTime @default(now())
+  downloads      Int      @default(0)
+
+  @@index([organizationId, createdAt])
+}
+
+model ReportSchedule {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  name           String
+  report         String
+  params         Json      @default("{}")
+  format         String
+  frequency      String // semanal, mensal
+  recipientIds   String[]  @db.Uuid
+  active         Boolean   @default(true)
+  nextRunAt      DateTime
+  lastRunAt      DateTime?
+  lastError      String?
+  createdById    String    @db.Uuid
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId])
+}
+
+// ---------- 19 Encerramento e LGPD ----------
+
+model ClosureRecord {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  entityType     String // case, process
+  entityId       String   @db.Uuid
+  items          Json // [{key, label, ok, detail, exception?}]
+  closedById     String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, entityType, entityId])
+}
+
+// Solicitação do titular (19.06 / 20.07).
+model DataSubjectRequest {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  number         Int
+  contactId      String?   @db.Uuid
+  requesterName  String
+  requesterEmail String?
+  kind           String // acesso, correcao, exclusao, portabilidade, oposicao, informacao
+  description    String?
+  status         String    @default("recebida") // recebida, em_analise, concluida, recusada
+  dueDate        DateTime  @db.Date
+  assessment     String? // avaliação da base jurídica
+  retention      Json      @default("[]") // motivos de retenção obrigatória
+  response       String?
+  actions        Json      @default("[]") // o que foi feito (anonimização, exportação…)
+  handledById    String?   @db.Uuid
+  closedAt       DateTime?
+  createdById    String    @db.Uuid
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([organizationId, number])
+}
+
+// Registro de governança (20.07): finalidade, suboperador, retenção ou incidente.
+model LgpdRecord {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  kind           String // finalidade, suboperador, retencao, incidente
+  title          String
+  data           Json
+  active         Boolean  @default(true)
+  createdById    String   @db.Uuid
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId, kind])
+}
+
+// ---------- 20 Administração SaaS ----------
+
+model ApiKey {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  name           String
+  prefix         String    @unique // thm_xxxxxxxx (mostrado)
+  keyHash        String
+  scopes         String[]
+  createdById    String    @db.Uuid
+  createdAt      DateTime  @default(now())
+  expiresAt      DateTime?
+  lastUsedAt     DateTime?
+  revokedAt      DateTime?
+
+  @@index([organizationId])
+}
+
+// Webhooks de saída (20.02): assinados com HMAC-SHA256.
+model WebhookEndpoint {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  url            String
+  events         String[]
+  secretEnc      String
+  secretHint     String
+  active         Boolean  @default(true)
+  failures       Int      @default(0)
+  createdById    String   @db.Uuid
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+// Evento de domínio (outbox): fonte das automações e dos webhooks de saída (20.03).
+model DomainEvent {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  type           String
+  entityType     String?
+  entityId       String?   @db.Uuid
+  data           Json      @default("{}")
+  processedAt    DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([processedAt, createdAt])
+  @@index([organizationId, createdAt])
+}
+
+model AutomationRule {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String
+  event          String
+  conditions     Json     @default("{}")
+  action         String // criar_tarefa, notificar
+  params         Json     @default("{}")
+  active         Boolean  @default(true)
+  createdById    String   @db.Uuid
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId, event])
+}
+
+// Execução de automação ou entrega de webhook. Falha após o limite = fila de falhas (dead-letter).
+model Delivery {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  eventId        String   @db.Uuid
+  target         String // automation, webhook
+  targetId       String   @db.Uuid
+  status         String   @default("pendente") // pendente, ok, falhou, descartada
+  attempts       Int      @default(0)
+  nextAttemptAt  DateTime @default(now())
+  responseStatus Int?
+  error          String?
+  result         Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([eventId, target, targetId])
+  @@index([status, nextAttemptAt])
 }

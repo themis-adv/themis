@@ -16,6 +16,7 @@ import { addMonths, categoryId, fromCents, monthStart, splitCents, toCents } fro
 import { NotificationsService } from '../notifications/notifications.service';
 import { ProvidersService } from '../providers/providers.service';
 import { ZapAuthMode, ZapDoc } from '../providers/zapsign';
+import { emit } from '../common/events';
 
 export const CONTRACT_KINDS = ['honorarios', 'procuracao', 'prestacao_servicos', 'outro'] as const;
 export const LEVELS = ['simples', 'avancada', 'qualificada'] as const;
@@ -342,6 +343,7 @@ export class ContractsService {
         }) : null;
         await tx.contract.update({ where: { id: c.id }, data: { status: 'assinado', signedVersion: req.version, documentId: stored?.documentId ?? c.documentId } });
         await this.event(tx, c, 'enviado', 'assinado', null, 'Assinatura concluída (ZapSign)', req.version);
+        await emit(tx, orgId, 'contrato.assinado', { type: 'contract', id: c.id }, { number: c.number, contactId: c.contactId, via: 'zapsign' });
         if (c.relation === 'distrato' && c.parentId) {
           const parent = await tx.contract.findFirst({ where: { id: c.parentId, organizationId: orgId } });
           if (parent && parent.status === 'assinado') {
@@ -352,6 +354,7 @@ export class ContractsService {
       } else {
         await tx.contract.update({ where: { id: c.id }, data: { status: 'aprovado' } });
         await this.event(tx, c, 'enviado', 'aprovado', null, status === 'recusado' ? 'Assinatura recusada por signatário (ZapSign)' : 'Prazo de assinatura expirado', req.version);
+        await emit(tx, orgId, 'contrato.recusado', { type: 'contract', id: c.id }, { number: c.number, motivo: status });
       }
       await this.audit.log(tx, { orgId, actorId: null, action: `contract.signature.${status}`, entityType: 'contract', entityId: c.id, changes: { externalId: doc.token, signedSha256: signedPdf ? sha(signedPdf) : null }, ip: null });
       await this.notifications.notify(tx, { orgId, userIds: [c.responsibleId, req.createdById], kind: 'assinatura', title: `Contrato nº ${c.number}: assinatura ${status === 'concluido' ? 'concluída' : status}`, body: c.title, link: `/contratos/${c.id}`, sourceType: 'contract', sourceId: c.id, dedupKey: `sig:${req.id}:${status}` });
@@ -429,6 +432,7 @@ export class ContractsService {
       await tx.signatureRequest.create({ data: { organizationId: a.orgId, contractId: id, version: c.currentVersion, provider: 'manual', level: b.level, status: 'concluido', pdfSha256: pdfSha, signedSha256: pdfSha, createdById: a.userId, statusReason: b.note ?? null } });
       await tx.contract.update({ where: { id }, data: { status: 'assinado', sentVersion: c.currentVersion, signedVersion: c.currentVersion, signatureLevel: b.level, documentId: stored.documentId } });
       await this.event(tx, c, 'aprovado', 'assinado', a.userId, `Assinatura ${b.level} registrada manualmente (${b.signedAt})`, c.currentVersion);
+      await emit(tx, a.orgId, 'contrato.assinado', { type: 'contract', id: c.id }, { number: c.number, contactId: c.contactId, via: 'manual' });
       await this.audit.log(tx, { orgId: a.orgId, actorId: a.userId, action: 'contract.signature.manual', entityType: 'contract', entityId: id, changes: { level: b.level, sha256: pdfSha }, ip: a.ip });
       return { status: 'assinado', documentId: stored.documentId };
     });
