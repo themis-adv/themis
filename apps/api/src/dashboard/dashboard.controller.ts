@@ -117,7 +117,7 @@ export class DashboardController {
       if (can(a.permissions, 'timesheet', 'approve')) {
         const all = ['admin', 'gestor', 'financeiro'].includes(a.roleKey ?? '');
         const team = all ? null : (await tx.teamMember.findMany({ where: { teamId: { in: a.teamIds } }, select: { userId: true } })).map((m) => m.userId);
-        cards.timesheet = { aguardandoAprovacao: await tx.timeEntry.count({ where: { status: 'enviado', userId: team ? { in: team, not: a.userId } : { not: a.userId } } }), link: '/financeiro/horas?status=enviado' };
+        cards.timesheet = { aguardandoAprovacao: await tx.timeEntry.count({ where: { status: 'enviado', userId: team ? { in: team, not: a.userId } : { not: a.userId } } }), link: '/horas?status=enviado' };
       }
       return { generatedAt: now, cards, unavailable: [] };
     });

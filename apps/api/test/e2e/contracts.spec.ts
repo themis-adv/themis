@@ -20,7 +20,7 @@ describe('Contratos e assinatura (14) com ZapSign (servidor simulado)', () => {
 
     // Sem conta conectada não há envio; chave errada não é guardada
     await ag.post('/providers/zapsign').send({ environment: 'sandbox', apiKey: 'chave-errada-0000000000' }).expect(422);
-    expect((await ag.get('/providers/zapsign').expect(200)).body.connected).toBeFalsy();
+    expect((await ag.get('/providers/zapsign').expect(200)).body.configured).toBe(false);
     await adv.ag.post('/providers/zapsign').send({ environment: 'sandbox', apiKey: VALID_KEY }).expect(403);
     const conn = (await ag.post('/providers/zapsign').send({ environment: 'sandbox', apiKey: VALID_KEY }).expect(201)).body;
     expect(conn).toMatchObject({ secretHint: '0001', webhookHeader: 'x-themis-webhook-token' });
